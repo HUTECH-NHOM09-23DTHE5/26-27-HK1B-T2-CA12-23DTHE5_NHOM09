@@ -4,16 +4,16 @@
 
 **Nhóm 09** | Ngôn ngữ: Java | IDE: Apache NetBeans (project Ant)
 
-## 1. Thành viên nhóm
+## 1. Thành viên và đóng góp
 
-| STT | Họ và tên | MSSV | Phụ trách |
+Lớp: 23DTHE5
+
+| MSSV | Họ và tên | Công việc đã thực hiện | Merge Requests |
 | --- | --- | --- | --- |
-| 1 | Võ Ngọc Đức Mạnh | 2380601321 | [điền phần phụ trách] |
-| 2 | [Họ tên] | [MSSV] | [điền phần phụ trách] |
-| 3 | [Họ tên] | [MSSV] | [điền phần phụ trách] |
-| 4 | [Họ tên] | [MSSV] | [điền phần phụ trách] |
-
-Lớp: 23DTHE5 | Giảng viên: [Tên giảng viên]
+| 2380601321 | Võ Ngọc Đức Mạnh | Khởi tạo project NetBeans, package `common` | Commit `c53449a` (đẩy trực tiếp lên `main`) |
+| 2380600044 | Khương Hồng Anh | Hub Server: `logic`, `network`, `ui` | #11, #14, #16 |
+| 2380614696 | Đinh Nguyễn Hoàng Trang Nhã | Thiết bị giả lập: `model`, `network`, `ui` | #3, #5 |
+| 2380615004 | Nguyễn Thái Phong | Client: `network`, `voice`, `ui` | #7, #9 |
 
 ## 2. Giới thiệu
 
@@ -37,7 +37,7 @@ Hệ thống gồm 3 chương trình độc lập, giao tiếp qua **TCP** bằn
 
 ### Luồng xử lý một lệnh
 
-1. Client gửi `CMD` (có mã yêu cầu) kèm câu lệnh.
+1. Client đăng nhập, sau đó gửi `CMD` (có mã yêu cầu) kèm câu lệnh.
 2. Hub phân tích câu lệnh thành: hành động, loại thiết bị, vị trí.
 3. Hub gửi `SET` xuống đúng thiết bị.
 4. Thiết bị đổi trạng thái và trả `ACK` kèm đúng mã yêu cầu.
@@ -57,8 +57,7 @@ Ví dụ một bản tin lệnh:
 ## 4. Cấu trúc mã nguồn
 
 ```
-DACK_NHOM09/
-├── lib/                 Thư viện ngoài (gson-2.10.1.jar)
+26-27-HK1B-T2-CA12-23DTHE5_NHOM09/
 ├── nbproject/           Cấu hình project NetBeans (Ant)
 └── src/
     ├── common/          Dùng chung: Message, DeviceInfo, ProtocolConstants,
@@ -66,7 +65,7 @@ DACK_NHOM09/
     ├── server/          Hub Server
     │   ├── network/     Nhận kết nối, xử lý từng kết nối, Heartbeat
     │   ├── logic/       Phân tích lệnh, quản lý thiết bị, định tuyến
-    │   └── ui/          Cửa sổ giám sát log
+    │   └── ui/          Cửa sổ giám sát thiết bị và log
     ├── client/          Ứng dụng điều khiển
     │   ├── network/     Kết nối tới Hub
     │   ├── voice/       Nhập lệnh bằng giọng nói
@@ -82,36 +81,41 @@ DACK_NHOM09/
 - Java SE (Socket TCP, đa luồng)
 - Java Swing (giao diện)
 - Gson 2.10.1 (xử lý JSON)
+- Voice Typing của Windows (nhập lệnh bằng giọng nói)
 - Apache NetBeans, build bằng Ant
 
 ## 6. Hướng dẫn chạy
 
 ### Yêu cầu
 
-- JDK 11 trở lên
+- JDK 26 (project đang đặt Source/Binary Format là 26)
 - Apache NetBeans
+- File `gson-2.10.1.jar` (không đưa lên Git, tự tải về)
+- Windows và kết nối Internet nếu dùng nhập lệnh bằng giọng nói
 
 ### Mở project
 
 1. Clone repository:
    ```
-   git clone https://github.com/MAmbrose25/DACK_NHOM09.git
+   git clone https://github.com/HUTECH-NHOM09-23DTHE5/26-27-HK1B-T2-CA12-23DTHE5_NHOM09.git
    ```
-2. Trong NetBeans: **File → Open Project**, chọn thư mục `DACK_NHOM09`.
-3. Kiểm tra mục **Libraries** có `lib/gson-2.10.1.jar`. Nếu thiếu: chuột phải **Libraries → Add JAR/Folder**, chọn file trong thư mục `lib`.
+2. Trong NetBeans: **File → Open Project**, chọn thư mục vừa clone.
+3. Chuột phải **Libraries**, xóa dòng Gson bị báo lỗi (nếu có), rồi chọn **Add JAR/Folder** và trỏ tới file `gson-2.10.1.jar` trên máy.
 4. Đặt bảng mã UTF-8: **Properties → Sources → Encoding: UTF-8**.
-5. Để log tiếng Việt hiển thị đúng: **Properties → Run → VM Options**:
+5. Để tiếng Việt hiển thị đúng: **Properties → Run → VM Options**:
    ```
    -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8
    ```
 
 ### Chạy thử
 
-Mỗi chương trình có hàm `main` riêng, chạy bằng chuột phải vào file → **Run File** (Shift+F6). Thứ tự khởi động:
+Chuột phải vào file → **Run File** (Shift+F6), theo thứ tự:
 
-1. Hub Server (cổng mặc định **9090**, có thể đổi trong `common/Config.java`)
-2. Một hoặc nhiều Thiết bị giả lập
-3. Client điều khiển
+1. `server/network/HubServer.java` (cổng mặc định **9090**, đổi trong `common/Config.java`)
+2. `device/ui/DeviceFrame.java` (mở nhiều lần nếu cần nhiều thiết bị)
+3. `client/ui/ClientMainFrame.java`
+
+Tài khoản mẫu: `admin` / `admin123`, `client1` / `123456`, `client2` / `123456`. Mã bí mật của thiết bị: `smarthome2026`.
 
 Khi chạy trên nhiều máy trong cùng mạng LAN, nhập địa chỉ IP của máy chạy Hub vào Client và Thiết bị (không dùng `localhost`), đồng thời cho phép cổng 9090 qua tường lửa Windows.
 
@@ -120,23 +124,27 @@ Khi chạy trên nhiều máy trong cùng mạng LAN, nhập địa chỉ IP c�
 - `Bật đèn phòng khách`
 - `Tắt quạt phòng ngủ`
 - `Đặt điều hòa phòng ngủ 25 độ`
+- `Chỉnh quạt phòng khách số 2`
+- `Xem trạng thái đèn phòng bếp`
+
+Điều hòa nhận 16 đến 30 độ, quạt có tốc độ 1 đến 3. Phòng hỗ trợ: phòng khách, phòng ngủ, phòng bếp, phòng tắm.
 
 ## 7. Tiến độ
 
 - [x] Package `common`: bản tin JSON, hằng số giao thức, mã lỗi, cấu hình
-- [ ] Bộ phân tích lệnh (`CommandParser`)
-- [ ] Hub Server: nhận kết nối, đăng ký, định tuyến lệnh
-- [ ] Mã yêu cầu, ACK, timeout
-- [ ] Heartbeat và phát hiện thiết bị offline
-- [ ] Thiết bị giả lập
-- [ ] Client giao diện Swing
-- [ ] Xác thực đơn giản (đăng nhập, mã bí mật thiết bị)
-- [ ] Nhập lệnh bằng giọng nói
-- [ ] Kiểm thử và demo
+- [x] Bộ phân tích lệnh (`CommandParser`)
+- [x] Hub Server: nhận kết nối, đăng ký, định tuyến lệnh
+- [x] Mã yêu cầu, ACK, timeout
+- [x] Heartbeat và phát hiện thiết bị offline
+- [x] Thiết bị giả lập
+- [x] Client giao diện Swing
+- [x] Xác thực đơn giản (đăng nhập, mã bí mật thiết bị)
+- [x] Nhập lệnh bằng giọng nói
 
-## 8. Quy ước làm việc nhóm
+## 8. Quy trình làm việc nhóm
 
-- Trước khi code: **Pull** để lấy bản mới nhất.
-- Sau mỗi phần nhỏ chạy được: **Commit** với thông điệp rõ ràng rồi **Push**.
-- Chỉ sửa package `common` khi cả nhóm đã thống nhất.
+- Mỗi việc có một Issue, giao cho đúng một người.
+- Làm trên nhánh `feature/<MSSV>-issue-<số>-<tên>`, không đẩy trực tiếp lên `main`.
+- Commit theo dạng `feat:`, `fix:`, `refactor:`, `docs:`.
+- Gộp vào `main` qua Pull Request, cần thành viên khác duyệt.
 - Mỗi class có khối comment `@author` ghi họ tên, MSSV, lớp của người viết.
