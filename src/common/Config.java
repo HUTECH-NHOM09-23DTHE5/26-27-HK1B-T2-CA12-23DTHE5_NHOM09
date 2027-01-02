@@ -4,37 +4,37 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Cau hinh chung. Moi so lien quan toi mang deu dat o day de khong viet cung rai rac.
+ * Cấu hình chung. Mọi số liên quan tới mạng đều đặt ở đây để không viết cứng rải rác.
  *
- * @author Ho ten: Vo Ngoc Duc Manh
+ * @author Họ tên: Võ Ngọc Đức Mạnh
  *         MSSV: 2380601321
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public final class Config {
 
     private Config() {
     }
 
-    /** Dia chi Hub mac dinh; Client/Device cho phep nhap IP khac khi chay tren nhieu may. */
+    /** Địa chỉ Hub mặc định; Client/Device cho phép nhập IP khác khi chạy trên nhiều máy. */
     public static final String DEFAULT_HUB_HOST = "localhost";
     public static final int HUB_PORT = 9090;
 
-    /** Bang ma dung cho moi BufferedReader / PrintWriter (tranh loi tieng Viet). */
+    /** Bảng mã dùng cho mọi BufferedReader / PrintWriter (tránh lỗi tiếng Việt). */
     public static final Charset CHARSET = StandardCharsets.UTF_8;
 
-    /** Thoi gian toi da cho thiet bi tra ACK sau khi Hub gui SET. */
+    /** Thời gian tối đa chờ thiết bị trả ACK sau khi Hub gửi SET. */
     public static final int ACK_TIMEOUT_MS = 5000;
 
-    /** Chu ky Hub gui PING. */
+    /** Chu kỳ Hub gửi PING. */
     public static final int HEARTBEAT_INTERVAL_MS = 5000;
 
-    /** Qua thoi gian nay ma khong nhan duoc gi tu thiet bi thi coi la offline. */
+    /** Quá thời gian này mà không nhận được gì từ thiết bị thì coi là offline. */
     public static final int HEARTBEAT_TIMEOUT_MS = 15000;
 
-    /** Thoi gian cho ket noi Socket toi Hub. */
+    /** Thời gian chờ kết nối Socket tới Hub. */
     public static final int CONNECT_TIMEOUT_MS = 3000;
 
-    /** Khoang gia tri hop le. */
+    /** Khoảng giá trị hợp lệ. */
     public static final int AC_MIN_TEMP = 16;
     public static final int AC_MAX_TEMP = 30;
     public static final int FAN_MIN_SPEED = 1;

@@ -11,13 +11,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import server.network.DeviceHandler;
 
 /**
- * Danh sach thiet bi Hub dang quan ly: thong tin, trang thai on/off, online/offline
- * va ket noi (DeviceHandler) cua tung thiet bi. An toan khi nhieu luong cung truy cap.
- * Thiet bi mat ket noi van duoc giu lai trong danh sach voi trang thai offline.
+ * Danh sách thiết bị Hub đang quản lý: thông tin, trạng thái on/off, online/offline
+ * và kết nối (DeviceHandler) của từng thiết bị. An toàn khi nhiều luồng cùng truy cập.
+ * Thiết bị mất kết nối vẫn được giữ lại trong danh sách với trạng thái offline.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class DeviceRegistry {
 
@@ -25,7 +25,7 @@ public class DeviceRegistry {
     private final Map<String, DeviceHandler> handlers = new ConcurrentHashMap<>();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
-    /** Dang ky ham duoc goi moi khi danh sach hoac trang thai thiet bi thay doi (co the o luong bat ky). */
+    /** Đăng ký hàm được gọi mỗi khi danh sách hoặc trạng thái thiết bị thay đổi (có thể ở luồng bất kỳ). */
     public void addListener(Runnable listener) {
         listeners.add(listener);
     }
@@ -35,14 +35,14 @@ public class DeviceRegistry {
             try {
                 r.run();
             } catch (RuntimeException ex) {
-                // listener loi khong duoc lam hong luong xu ly mang
+                // listener lỗi không được làm hỏng luồng xử lý mạng
             }
         }
     }
 
     /**
-     * Thiet bi ket noi (hoac ket noi lai). Tra ve handler cu neu id nay dang co mot ket noi khac
-     * de nguoi goi dong ket noi cu; tra ve null neu khong co.
+     * Thiết bị kết nối (hoặc kết nối lại). Trả về handler cũ nếu id này đang có một kết nối khác
+     * để người gọi đóng kết nối cũ; trả về null nếu không có.
      */
     public DeviceHandler register(DeviceInfo info, DeviceHandler handler) {
         info.setOnline(true);
@@ -53,8 +53,8 @@ public class DeviceRegistry {
     }
 
     /**
-     * Danh dau offline, nhung chi khi handler nay van la ket noi hien tai cua thiet bi
-     * (tranh ket noi cu bi dong lam thiet bi vua ket noi lai thanh offline).
+     * Đánh dấu offline, nhưng chỉ khi handler này vẫn là kết nối hiện tại của thiết bị
+     * (tránh kết nối cũ bị đóng làm thiết bị vừa kết nối lại thành offline).
      */
     public boolean markOffline(String deviceId, DeviceHandler handler) {
         if (deviceId == null || !handlers.remove(deviceId, handler)) {
@@ -76,7 +76,7 @@ public class DeviceRegistry {
         return id == null ? null : handlers.get(id);
     }
 
-    /** Tim thiet bi theo loai va phong (room = null thi lay moi phong). */
+    /** Tìm thiết bị theo loại và phòng (room = null thì lấy mọi phòng). */
     public List<DeviceInfo> find(String type, String room) {
         List<DeviceInfo> result = new ArrayList<>();
         for (DeviceInfo d : devices.values()) {
@@ -92,7 +92,7 @@ public class DeviceRegistry {
         return result;
     }
 
-    /** Ban sao toan bo thiet bi (sap xep theo id), dung de gui STATE_SYNC va ve bang giam sat. */
+    /** Bản sao toàn bộ thiết bị (sắp xếp theo id), dùng để gửi STATE_SYNC và vẽ bảng giám sát. */
     public List<DeviceInfo> snapshot() {
         List<DeviceInfo> list = new ArrayList<>();
         for (DeviceInfo d : devices.values()) {
@@ -102,12 +102,12 @@ public class DeviceRegistry {
         return list;
     }
 
-    /** Cac ket noi thiet bi dang online (cho HeartbeatService). */
+    /** Các kết nối thiết bị đang online (cho HeartbeatService). */
     public List<DeviceHandler> onlineHandlers() {
         return new ArrayList<>(handlers.values());
     }
 
-    /** Cap nhat trang thai theo gia tri thiet bi bao ve. */
+    /** Cập nhật trạng thái theo giá trị thiết bị báo về. */
     public void updateState(String deviceId, boolean on, int value) {
         DeviceInfo d = get(deviceId);
         if (d == null) {
@@ -118,7 +118,7 @@ public class DeviceRegistry {
         fireChanged();
     }
 
-    /** Suy ra trang thai moi tu hanh dong da gui (dung khi ACK cua thiet bi khong kem trang thai). */
+    /** Suy ra trạng thái mới từ hành động đã gửi (dùng khi ACK của thiết bị không kèm trạng thái). */
     public void applyAction(String deviceId, String action, int value) {
         DeviceInfo d = get(deviceId);
         if (d == null) {

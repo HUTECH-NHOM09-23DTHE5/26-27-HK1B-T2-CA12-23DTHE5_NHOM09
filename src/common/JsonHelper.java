@@ -10,16 +10,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Chuyen doi Message / DeviceInfo <-> JSON. Gson an toan khi dung chung giua nhieu luong.
- * toJson tra ve dung 1 dong (khong xuong dong), nen dung voi readLine().
+ * Chuyển đổi Message / DeviceInfo <-> JSON. Gson an toàn khi dùng chung giữa nhiều luồng.
+ * toJson trả về đúng 1 dòng (không xuống dòng), nên dùng với readLine().
  *
- * @author Ho ten: Vo Ngoc Duc Manh
+ * @author Họ tên: Võ Ngọc Đức Mạnh
  *         MSSV: 2380601321
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public final class JsonHelper {
 
-    // Khong goi setPrettyPrinting() de ban tin luon nam tren 1 dong.
+    // Không gọi setPrettyPrinting() để bản tin luôn nằm trên 1 dòng.
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private static final Type DEVICE_LIST_TYPE = new TypeToken<List<DeviceInfo>>() { }.getType();
@@ -27,14 +27,14 @@ public final class JsonHelper {
     private JsonHelper() {
     }
 
-    /** Message -> chuoi JSON 1 dong. */
+    /** Message -> chuỗi JSON 1 dòng. */
     public static String toJson(Message m) {
         return GSON.toJson(m);
     }
 
     /**
-     * Chuoi JSON -> Message. Tra ve null neu dong rong, sai JSON hoac thieu "type".
-     * Nguoi goi nen kiem tra null va tra ve ERROR(BAD_JSON) hoac ghi log.
+     * Chuỗi JSON -> Message. Trả về null nếu dòng rỗng, sai JSON hoặc thiếu "type".
+     * Người gọi nên kiểm tra null và trả về ERROR(BAD_JSON) hoặc ghi log.
      */
     public static Message fromJson(String line) {
         if (line == null || line.trim().isEmpty()) {
@@ -51,7 +51,7 @@ public final class JsonHelper {
         }
     }
 
-    // ===== Ho tro payload =====
+    // ===== Hỗ trợ payload =====
 
     public static JsonElement toTree(Object value) {
         return GSON.toJsonTree(value);
@@ -65,7 +65,7 @@ public final class JsonHelper {
         }
     }
 
-    /** Doc danh sach thiet bi tu payload cua STATE_SYNC. Khong bao gio tra null. */
+    /** Đọc danh sách thiết bị từ payload của STATE_SYNC. Không bao giờ trả null. */
     public static List<DeviceInfo> getDeviceList(Message m) {
         if (m == null || !m.has(ProtocolConstants.KEY_DEVICES)) {
             return new ArrayList<>();

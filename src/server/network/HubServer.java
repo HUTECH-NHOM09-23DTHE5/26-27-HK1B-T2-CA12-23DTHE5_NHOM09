@@ -14,13 +14,13 @@ import server.logic.MessageRouter;
 import server.ui.ServerDashboardFrame;
 
 /**
- * Hub Server: mo ServerSocket, nhan ket noi va giao moi ket noi cho mot luong rieng
- * (ConnectionHandler). Co ham main de chay: mo cua so giam sat va tu dong khoi dong Hub.
- * Cong mac dinh lay tu Config.HUB_PORT; co the doi bang tham so dong lenh: main 9091.
+ * Hub Server: mở ServerSocket, nhận kết nối và giao mỗi kết nối cho một luồng riêng
+ * (ConnectionHandler). Có hàm main để chạy: mở cửa sổ giám sát và tự động khởi động Hub.
+ * Cổng mặc định lấy từ Config.HUB_PORT; có thể đổi bằng tham số dòng lệnh: main 9091.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class HubServer {
 
@@ -48,7 +48,7 @@ public class HubServer {
         return running;
     }
 
-    /** Mo cong va bat dau nhan ket noi (khong chan luong goi). Nem IOException neu cong ban. */
+    /** Mở cổng và bắt đầu nhận kết nối (không chặn luồng gọi). Ném IOException nếu cổng bận. */
     public synchronized void start() throws IOException {
         if (running) {
             return;
@@ -65,7 +65,7 @@ public class HubServer {
         Thread acceptor = new Thread(() -> acceptLoop(ss), "hub-accept");
         acceptor.setDaemon(true);
         acceptor.start();
-        router.log("Hub dang chay tren cong " + port);
+        router.log("Hub đang chạy trên cổng " + port);
     }
 
     private void acceptLoop(ServerSocket ss) {
@@ -76,25 +76,25 @@ public class HubServer {
                     s.setTcpNoDelay(true);
                     pool.execute(new ConnectionHandler(s, router));
                 } catch (IOException | RuntimeException ex) {
-                    router.log("Khong the xu ly ket noi moi: " + ex);
+                    router.log("Không thể xử lý kết nối mới: " + ex);
                     try {
                         s.close();
                     } catch (IOException ignored) {
-                        // da dong
+                        // đã đóng
                     }
                 }
             } catch (SocketException ex) {
                 if (running) {
-                    router.log("Loi accept: " + ex.getMessage());
+                    router.log("Lỗi accept: " + ex.getMessage());
                 }
-                return; // ServerSocket da dong
+                return; // ServerSocket đã đóng
             } catch (IOException ex) {
-                router.log("Loi accept: " + ex.getMessage());
+                router.log("Lỗi accept: " + ex.getMessage());
             }
         }
     }
 
-    /** Dung Hub: ngung nhan ket noi, dong moi ket noi dang co. Co the start() lai sau do. */
+    /** Dừng Hub: ngừng nhận kết nối, đóng mọi kết nối đang có. Có thể start() lại sau do. */
     public synchronized void stop() {
         if (!running) {
             return;
@@ -104,11 +104,11 @@ public class HubServer {
         try {
             serverSocket.close();
         } catch (IOException ex) {
-            // da dong
+            // đã đóng
         }
         router.shutdown();
         pool.shutdownNow();
-        router.log("Hub da dung");
+        router.log("Hub đã dừng");
     }
 
     public static void main(String[] args) {
@@ -117,21 +117,21 @@ public class HubServer {
             try {
                 port = Integer.parseInt(args[0]);
             } catch (NumberFormatException ex) {
-                System.err.println("Cong khong hop le, dung cong mac dinh " + port);
+                System.err.println("Cổng không hợp lệ, dùng cổng mặc định " + port);
             }
         }
         final HubServer server = new HubServer(port);
         SwingUtilities.invokeLater(() -> {
-            // Tao cua so truoc de no nhan duoc cac dong log ngay tu luc khoi dong
+            // Tạo cửa sổ trước để nó nhận được các dòng log ngay từ lúc khởi động
             ServerDashboardFrame frame = new ServerDashboardFrame(server);
             frame.setVisible(true);
             try {
                 server.start();
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(frame,
-                        "Khong mo duoc cong " + server.getPort() + ": " + ex.getMessage()
-                        + "\nCo the cong dang bi chuong trinh khac su dung.",
-                        "Loi khoi dong Hub", JOptionPane.ERROR_MESSAGE);
+                        "Không mở được cổng " + server.getPort() + ": " + ex.getMessage()
+                        + "\nCó thể cổng đang bị chương trình khác sử dụng.",
+                        "Lỗi khởi động Hub", JOptionPane.ERROR_MESSAGE);
             }
             frame.refresh();
         });

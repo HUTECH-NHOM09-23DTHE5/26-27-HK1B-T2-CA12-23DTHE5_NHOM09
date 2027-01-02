@@ -7,14 +7,14 @@ import common.ProtocolConstants;
 import server.logic.MessageRouter;
 
 /**
- * Phien lam viec cua mot thiet bi gia lap da dang ky: nhan ACK/ERROR tra loi lenh SET
- * va chuyen cho MessageRouter, tra loi PING bang PONG.
- * Quy uoc: ACK cua thiet bi nen kem payload "device" (DeviceInfo trang thai moi);
- * neu khong kem, Hub tu suy ra trang thai tu hanh dong da gui.
+ * Phiên làm việc của một thiết bị giả lập đã đăng ký: nhận ACK/ERROR trả lời lệnh SET
+ * và chuyển cho MessageRouter, trả lời PING bằng PONG.
+ * Quy ước: ACK của thiết bị nên kèm payload "device" (DeviceInfo trạng thái mới);
+ * nếu không kèm, Hub tự suy ra trạng thái từ hành động đã gửi.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class DeviceHandler implements ConnectionHandler.Session {
 
@@ -40,7 +40,7 @@ public class DeviceHandler implements ConnectionHandler.Session {
         return connection;
     }
 
-    /** Gui 1 ban tin (SET, PING...) xuong thiet bi. */
+    /** Gửi 1 bản tin (SET, PING...) xuống thiết bị. */
     public boolean send(Message m) {
         return connection.send(m);
     }
@@ -51,7 +51,7 @@ public class DeviceHandler implements ConnectionHandler.Session {
         if (ProtocolConstants.TYPE_ACK.equals(type) || ProtocolConstants.TYPE_ERROR.equals(type)) {
             router.handleDeviceReply(this, m);
         } else if (ProtocolConstants.TYPE_PONG.equals(type)) {
-            // lastSeen da duoc cap nhat o ConnectionHandler
+            // lastSeen đã được cập nhật ở ConnectionHandler
         } else if (ProtocolConstants.TYPE_PING.equals(type)) {
             send(Message.pong(ProtocolConstants.ROLE_HUB));
         } else {

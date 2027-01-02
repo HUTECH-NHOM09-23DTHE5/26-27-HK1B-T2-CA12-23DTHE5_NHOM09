@@ -5,14 +5,14 @@ import com.google.gson.JsonObject;
 import java.util.UUID;
 
 /**
- * Khung ban tin JSON dung chung. Moi ban tin la 1 dong JSON.
+ * Khung bản tin JSON dùng chung. Mỗi bản tin là 1 dòng JSON.
  * <p>
- * Quy tac ID: CMD, SET co id moi; ACK/ERROR tra loi lai dung id cua yeu cau tuong ung.
- * Hub tu tao id rieng khi gui SET xuong thiet bi (id cua Client co the trung nhau giua cac Client).
+ * Quy tắc ID: CMD, SET có id mới; ACK/ERROR trả lời lại đúng id của yêu cầu tương ứng.
+ * Hub tự tạo id riêng khi gửi SET xuống thiết bị (id của Client có thể trùng nhau giữa các Client).
  *
- * @author Ho ten: Vo Ngoc Duc Manh
+ * @author Họ tên: Võ Ngọc Đức Mạnh
  *         MSSV: 2380601321
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class Message {
 
@@ -22,23 +22,23 @@ public class Message {
     private String target;
     private String action;
     private JsonObject payload;
-    private String status;     // OK / ERROR (dung cho ACK va ERROR)
+    private String status;     // OK / ERROR (dùng cho ACK và ERROR)
     private String errorCode;  // xem ErrorCode
     private long timestamp;
 
-    /** Gson can constructor khong tham so. */
+    /** Gson cần constructor không tham số. */
     public Message() {
         this.timestamp = System.currentTimeMillis();
     }
 
-    // ================= Phuong thuc tao ban tin =================
+    // ================= Phương thức tạo bản tin =================
 
-    /** Sinh ma yeu cau ngan, du khac nhau trong pham vi do an. */
+    /** Sinh mã yêu cầu ngắn, đủ khác nhau trong phạm vi đồ án. */
     public static String newId() {
         return UUID.randomUUID().toString().substring(0, 8);
     }
 
-    /** Ban tin moi voi id tu sinh. */
+    /** Bản tin mới với id tự sinh. */
     public static Message create(String type, String sender) {
         Message m = new Message();
         m.id = newId();
@@ -47,7 +47,7 @@ public class Message {
         return m;
     }
 
-    /** Ban tin dung cho PING / PONG, khong can id duy nhat. */
+    /** Bản tin dùng cho PING / PONG, không cần id duy nhất. */
     public static Message ping(String sender) {
         return create(ProtocolConstants.TYPE_PING, sender);
     }
@@ -56,7 +56,7 @@ public class Message {
         return create(ProtocolConstants.TYPE_PONG, sender);
     }
 
-    /** Client gui cau lenh van ban den Hub. */
+    /** Client gửi câu lệnh văn bản đến Hub. */
     public static Message cmd(String sender, String text) {
         Message m = create(ProtocolConstants.TYPE_CMD, sender);
         m.target = ProtocolConstants.ROLE_HUB;
@@ -64,7 +64,7 @@ public class Message {
         return m;
     }
 
-    /** ACK thanh cong, tra loi lai cho nguoi gui yeu cau, cung id voi yeu cau. */
+    /** ACK thành công, trả lời lại cho người gửi yêu cầu, cùng id với yêu cầu. */
     public static Message ack(Message request, String sender) {
         Message m = new Message();
         m.id = (request != null) ? request.id : null;
@@ -76,7 +76,7 @@ public class Message {
         return m;
     }
 
-    /** Phan hoi loi, cung id voi yeu cau (request co the null neu khong doc duoc ban tin). */
+    /** Phản hồi lỗi, cùng id với yêu cầu (request có thể null nếu không đọc được bản tin). */
     public static Message error(Message request, String sender, String errorCode, String text) {
         Message m = new Message();
         m.id = (request != null) ? request.id : null;
@@ -113,7 +113,7 @@ public class Message {
         return this;
     }
 
-    /** Dat doi tuong bat ky (DeviceInfo, List&lt;DeviceInfo&gt;...) vao payload. */
+    /** Đặt đối tượng bất kỳ (DeviceInfo, List&lt;DeviceInfo&gt;...) vào payload. */
     public Message putObject(String key, Object value) {
         payloadOrCreate().add(key, JsonHelper.toTree(value));
         return this;
@@ -157,7 +157,7 @@ public class Message {
         }
     }
 
-    /** Doc 1 doi tuong trong payload, tra null neu thieu hoac sai dinh dang. */
+    /** Đọc 1 đối tượng trong payload, trả null nếu thiếu hoặc sai định dạng. */
     public <T> T getObject(String key, Class<T> clazz) {
         if (!has(key)) {
             return null;

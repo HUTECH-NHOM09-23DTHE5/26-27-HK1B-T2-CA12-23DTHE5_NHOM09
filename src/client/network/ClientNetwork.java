@@ -13,6 +13,9 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -20,20 +23,20 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Mot phien ket noi TCP tu Client toi Hub (dung 1 lan; ket noi lai thi tao doi tuong moi).
- * Moi callback cua Listener chay tren luong mang, giao dien phai tu dung invokeLater.
+ * Một phiên kết nối TCP từ Client tới Hub (dùng 1 lần; kết nối lại thì tạo đối tượng mới).
+ * Mọi callback của Listener chạy trên luồng mạng, giao diện phải tự dùng invokeLater.
  *
- * @author Ho ten: Thai Phong [dien day du]
- *         MSSV: [dien MSSV]
- *         Lop: 23DTHE5
+ * @author Họ tên: Nguyễn Thái Phong
+ *         MSSV: 2380615004
+ *         Lớp: 23DTHE5
  */
 public class ClientNetwork {
 
     public interface Listener {
         void onConnected();
         void onDisconnected(String reason);
-        void onDevices(java.util.List<DeviceInfo> devices); // STATE_SYNC: toan bo danh sach
-        void onDevice(DeviceInfo device);                   // trang thai 1 thiet bi
+        void onDevices(java.util.List<DeviceInfo> devices); // STATE_SYNC: toàn bộ danh sách
+        void onDevice(DeviceInfo device);                   // trạng thái 1 thiết bị
         void onInfo(String text);
     }
 
@@ -44,9 +47,9 @@ public class ClientNetwork {
     private volatile boolean closedByUser;
     private String username;
 
-    /** Cac CMD dang cho Hub tra loi: id -> cau lenh. */
+    /** Các CMD đang chờ Hub trả lời: id -> câu lệnh. */
     private final Map<String, String> waiting = new ConcurrentHashMap<>();
-    /** Gui ban tin, PING va hen gio deu chay o day de khong lam treo giao dien. */
+    /** Gửi bản tin, PING và hẹn giờ đều chạy ở đây để không làm treo giao diện. */
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "client-worker");
         t.setDaemon(true);
@@ -57,7 +60,7 @@ public class ClientNetwork {
         this.listener = listener;
     }
 
-    /** Ket noi va dang nhap. createAccount = true thi tao tai khoan truoc roi dang nhap. */
+    /** Kết nối và đăng nhập. createAccount = true thì tạo tài khoản trước rồi đăng nhập. */
     public void connect(String host, int port, String user, String password, boolean createAccount) {
         this.username = user;
         Thread t = new Thread(() -> run(host, port, user, password, createAccount), "client-reader");
@@ -69,7 +72,7 @@ public class ClientNetwork {
         String reason = "Hub đã đóng kết nối";
         try {
             socket.connect(new InetSocketAddress(host, port), Config.CONNECT_TIMEOUT_MS);
-            // Client PING moi 5 giay, nen 15 giay khong nhan gi la mat ket noi
+            // Client PING mỗi 5 giây, nên 15 giây không nhận gì là mất kết nối
             socket.setSoTimeout(Config.HEARTBEAT_TIMEOUT_MS);
             BufferedReader in = new BufferedReader(
                     new InputStreamReader(socket.getInputStream(), Config.CHARSET));
@@ -136,7 +139,7 @@ public class ClientNetwork {
         } else if (ProtocolConstants.TYPE_ACK.equals(type)) {
             waiting.remove(String.valueOf(m.getId()));
             listener.onInfo("✔ " + m.getString(ProtocolConstants.KEY_MESSAGE, "Thành công"));
-            // Hub khong gui UPDATE cho chinh nguoi ra lenh, nen phai cap nhat tu ACK
+            // Hub không gửi UPDATE cho chính người ra lệnh, nên phải cập nhật từ ACK
             publish(m.getObject(ProtocolConstants.KEY_DEVICE, DeviceInfo.class));
             for (DeviceInfo d : JsonHelper.getDeviceList(m)) {
                 publish(d);
@@ -155,7 +158,7 @@ public class ClientNetwork {
         }
     }
 
-    /** Gui cau lenh van ban. Tra ve false neu chua dang nhap. */
+    /** Gửi câu lệnh văn bản. Trả về false nếu chưa đăng nhập. */
     public boolean sendCommand(String text) {
         if (!loggedIn) {
             return false;
@@ -163,7 +166,7 @@ public class ClientNetwork {
         Message cmd = Message.cmd(username, text);
         waiting.put(cmd.getId(), text);
         sendAsync(cmd);
-        // Du phong khi Hub khong tra loi: cho lau hon timeout ACK cua Hub 2 giay
+        // Dự phòng khi Hub không trả lời: chờ lâu hơn timeout ACK của Hub 2 giây
         worker.schedule(() -> {
             if (waiting.remove(cmd.getId()) != null) {
                 listener.onInfo("✘ Hub không phản hồi lệnh: " + text);
@@ -189,7 +192,7 @@ public class ClientNetwork {
         }
         out.println(JsonHelper.toJson(m));
         if (out.checkError()) {
-            closeSocket(); // luong doc se thoat va bao mat ket noi
+            closeSocket(); // luồng đọc sẽ thoát và báo mất kết nối
         }
     }
 
@@ -197,7 +200,7 @@ public class ClientNetwork {
         try {
             socket.close();
         } catch (IOException ignored) {
-            // da dong
+            // đã đóng
         }
     }
 
@@ -205,8 +208,23 @@ public class ClientNetwork {
         Message m = Message.create(type, user);
         m.setTarget(ProtocolConstants.ROLE_HUB);
         m.put(ProtocolConstants.KEY_USER, user);
-        m.put(ProtocolConstants.KEY_PASSWORD, password);
+        // Băm SHA-256 trước khi gửi để mật khẩu gốc không truyền dạng rõ qua TCP
+        m.put(ProtocolConstants.KEY_PASSWORD, "sha256:" + sha256Hex(password));
         return m;
+    }
+
+    private static String sha256Hex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("Thiếu thuật toán SHA-256", ex);
+        }
     }
 
     private static String errorText(Message m) {
