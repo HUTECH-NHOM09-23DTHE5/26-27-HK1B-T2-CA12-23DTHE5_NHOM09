@@ -9,13 +9,13 @@ import server.logic.DeviceRegistry;
 import server.logic.MessageRouter;
 
 /**
- * Heartbeat: moi Config.HEARTBEAT_INTERVAL_MS gui PING cho tung thiet bi online.
- * Thiet bi nao qua Config.HEARTBEAT_TIMEOUT_MS khong gui gi (PONG hoac ban tin khac)
- * thi bi ngat ket noi; viec dong ket noi se keo theo danh dau offline va bao cho cac Client.
+ * Heartbeat: mỗi Config.HEARTBEAT_INTERVAL_MS gửi PING cho từng thiết bị online.
+ * Thiết bị nào quá Config.HEARTBEAT_TIMEOUT_MS không gửi gì (PONG hoặc bản tin khác)
+ * thì bị ngắt kết nối; việc đóng kết nối sẽ kéo theo đánh dấu offline và báo cho các Client.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class HeartbeatService {
 
@@ -54,16 +54,16 @@ public class HeartbeatService {
                 ConnectionHandler c = d.getConnection();
                 long idle = now - c.getLastSeen();
                 if (idle > Config.HEARTBEAT_TIMEOUT_MS) {
-                    router.log("Heartbeat: " + d.getDeviceId() + " im lang " + idle
-                            + " ms, coi nhu offline");
+                    router.log("Heartbeat: " + d.getDeviceId() + " im lặng " + idle
+                            + " ms, coi như offline");
                     c.close();
                 } else {
                     d.send(Message.ping(common.ProtocolConstants.ROLE_HUB));
                 }
             }
         } catch (RuntimeException ex) {
-            // khong de loi bat ngo lam dung bo dem gio
-            router.log("Heartbeat loi: " + ex);
+            // không để lỗi bất ngờ làm dừng bộ đếm giờ
+            router.log("Heartbeat lỗi: " + ex);
         }
     }
 }

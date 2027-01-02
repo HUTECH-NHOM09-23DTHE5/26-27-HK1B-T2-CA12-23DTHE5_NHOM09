@@ -6,12 +6,12 @@ import common.ProtocolConstants;
 import server.logic.MessageRouter;
 
 /**
- * Phien lam viec cua mot Client da dang nhap: nhan CMD va chuyen cho MessageRouter,
- * tra loi PING, tu choi cac loai ban tin khong hop le.
+ * Phiên làm việc của một Client đã đăng nhập: nhận CMD và chuyển cho MessageRouter,
+ * trả lời PING, từ chối các loại bản tin không hợp lệ.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class ClientHandler implements ConnectionHandler.Session {
 
@@ -33,7 +33,7 @@ public class ClientHandler implements ConnectionHandler.Session {
         return connection;
     }
 
-    /** Gui 1 ban tin toi Client nay. */
+    /** Gửi 1 bản tin tới Client này. */
     public boolean send(Message m) {
         return connection.send(m);
     }
@@ -46,10 +46,10 @@ public class ClientHandler implements ConnectionHandler.Session {
         } else if (ProtocolConstants.TYPE_PING.equals(type)) {
             send(Message.pong(ProtocolConstants.ROLE_HUB));
         } else if (ProtocolConstants.TYPE_PONG.equals(type)) {
-            // lastSeen da duoc cap nhat o ConnectionHandler
+            // lastSeen đã được cập nhật ở ConnectionHandler
         } else if (ProtocolConstants.TYPE_LOGIN.equals(type) || ProtocolConstants.TYPE_REGISTER.equals(type)) {
             send(Message.error(m, ProtocolConstants.ROLE_HUB, ErrorCode.UNKNOWN_TYPE,
-                    "Ket noi nay da dang nhap roi"));
+                    "Kết nối này đã đăng nhập rồi"));
         } else {
             send(Message.error(m, ProtocolConstants.ROLE_HUB, ErrorCode.UNKNOWN_TYPE, null));
         }
@@ -58,6 +58,6 @@ public class ClientHandler implements ConnectionHandler.Session {
     @Override
     public void onDisconnect() {
         router.removeClient(this);
-        router.log("Client roi di: " + username + " (" + connection.getRemote() + ")");
+        router.log("Client rời đi: " + username + " (" + connection.getRemote() + ")");
     }
 }

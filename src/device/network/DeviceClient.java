@@ -17,16 +17,16 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 /**
- * Quan ly ket noi TCP tu thiet bi gia lap den Hub Server:
- * gui REGISTER, nhan SET -> tra ACK/ERROR, nhan PING -> tra PONG.
+ * Quản lý kết nối TCP từ thiết bị giả lập đến Hub Server:
+ * gửi REGISTER, nhận SET -> trả ACK/ERROR, nhận PING -> trả PONG.
  *
- * @author Ho ten: Dinh Nguyen Hoang Trang Nha
- *         MSSV: [dien MSSV]
- *         Lop: 23DTHE5
+ * @author Họ tên: Đinh Nguyễn Hoàng Trang Nhã
+ *         MSSV: 2380614696
+ *         Lớp: 23DTHE5
  */
 public class DeviceClient {
 
-    /** Callback de day su kien tu luong mang len giao dien Swing. */
+    /** Callback để đẩy sự kiện từ luồng mạng lên giao diện Swing. */
     public interface DeviceListener {
         void onLog(String message);
         void onStateChanged(DeviceInfo snapshot);
@@ -61,17 +61,17 @@ public class DeviceClient {
     }
 
     /**
-     * Bat/tat che do gia lap mat mang:
-     * khi bat, thiet bi giu socket nhung bo qua moi goi PING/SET de test TIMEOUT va Heartbeat.
+     * Bật/tắt chế độ giả lập mất mạng:
+     * khi bật, thiết bị giữ socket nhưng bỏ qua mọi gói PING/SET để test TIMEOUT và Heartbeat.
      */
     public void setNetworkLossSimulated(boolean simulated) {
         this.networkLossSimulated = simulated;
         log(simulated
-                ? "[GIA LAP MAT MANG] BAT - thiet bi se khong phan hoi SET va PING"
-                : "[GIA LAP MAT MANG] TAT - thiet bi hoat dong binh thuong tro lai");
+                ? "[GIẢ LẬP MẤT MẠNG] BẬT - thiết bị sẽ không phản hồi SET và PING"
+                : "[GIẢ LẬP MẤT MẠNG] TẮT - thiết bị hoạt động bình thường trở lại");
     }
 
-    /** Ket noi toi Hub tren luong rieng de khong lam treo giao dien. */
+    /** Kết nối tới Hub trên luồng riêng để không làm treo giao diện. */
     public void connect(String host, int port, String secret) {
         if (running) {
             return;
@@ -79,14 +79,14 @@ public class DeviceClient {
         running = true;
         registered = false;
         networkLossSimulated = false;
-        notifyConnection(false, "Dang ket noi...");
+        notifyConnection(false, "Đang kết nối...");
 
         readThread = new Thread(() -> runLoop(host, port, secret), "DeviceClient-" + device.getId());
         readThread.setDaemon(true);
         readThread.start();
     }
 
-    /** Ngat ket noi chu dong. */
+    /** Ngắt kết nối chủ động. */
     public void disconnect() {
         running = false;
         registered = false;
@@ -102,7 +102,7 @@ public class DeviceClient {
             this.in = new BufferedReader(new InputStreamReader(s.getInputStream(), Config.CHARSET));
             this.out = new PrintWriter(new OutputStreamWriter(s.getOutputStream(), Config.CHARSET), true);
 
-            log("Da ket noi TCP toi " + host + ":" + port);
+            log("Đã kết nối TCP tới " + host + ":" + port);
             sendRegister(secret);
 
             String line;
@@ -111,7 +111,7 @@ public class DeviceClient {
             }
         } catch (IOException ex) {
             if (running) {
-                log("Loi ket noi: " + ex.getMessage());
+                log("Lỗi kết nối: " + ex.getMessage());
             }
         } finally {
             running = false;
@@ -119,8 +119,8 @@ public class DeviceClient {
             device.setOnline(false);
             closeSocketQuietly();
             notifyState(device.snapshot());
-            notifyConnection(false, "Da ngat ket noi");
-            log("Ket noi da dong.");
+            notifyConnection(false, "Đã ngắt kết nối");
+            log("Kết nối đã đóng.");
         }
     }
 
@@ -139,31 +139,31 @@ public class DeviceClient {
     private void handleIncomingLine(String line) {
         Message m = JsonHelper.fromJson(line);
         if (m == null) {
-            log("<- Bo qua ban tin JSON khong hop le: " + line);
+            log("<- Bỏ qua bản tin JSON không hợp lệ: " + line);
             return;
         }
 
-        // Xu ly phan hoi cho ban tin REGISTER
+        // Xử lý phản hồi cho bản tin REGISTER
         if (!registered) {
             if (m.isType(ProtocolConstants.TYPE_ACK)) {
                 registered = true;
                 device.setOnline(true);
-                log("<- Dang ky thanh cong voi Hub (" + m.getString(ProtocolConstants.KEY_MESSAGE, "OK") + ")");
+                log("<- Đăng ký thành công với Hub (" + m.getString(ProtocolConstants.KEY_MESSAGE, "OK") + ")");
                 notifyState(device.snapshot());
                 notifyConnection(true, "Online");
             } else if (m.isType(ProtocolConstants.TYPE_ERROR)) {
                 String code = m.getErrorCode();
                 String msg = m.getString(ProtocolConstants.KEY_MESSAGE, ErrorCode.describe(code));
-                log("<- Dang ky that bai [" + code + "]: " + msg);
+                log("<- Đăng ký thất bại [" + code + "]: " + msg);
                 running = false;
                 closeSocketQuietly();
             }
             return;
         }
 
-        // Neu dang gia lap mat mang thi im lang bo qua goi tin den
+        // Nếu đang giả lập mất mạng thì im lặng bỏ qua gói tin đến
         if (networkLossSimulated) {
-            log("<- [BI CHAN - MAT MANG] " + m.getType()
+            log("<- [BỊ CHẶN - MẤT MẠNG] " + m.getType()
                     + (m.getId() != null ? " [" + m.getId() + "]" : ""));
             return;
         }
@@ -181,7 +181,7 @@ public class DeviceClient {
             return;
         }
 
-        log("<- Nhan ban tin khong xu ly: " + m.getType());
+        log("<- Nhận bản tin không xử lý: " + m.getType());
     }
 
     private void handleSet(Message set) {
@@ -226,7 +226,7 @@ public class DeviceClient {
             try {
                 s.close();
             } catch (IOException ignored) {
-                // bo qua khi dong socket
+                // bỏ qua khi đóng socket
             }
         }
     }

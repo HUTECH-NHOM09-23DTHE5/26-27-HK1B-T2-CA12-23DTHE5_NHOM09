@@ -7,6 +7,7 @@ import common.ProtocolConstants;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,14 +21,14 @@ import server.network.ConnectionHandler;
 import server.network.DeviceHandler;
 
 /**
- * Trung tam xu ly cua Hub: nhan CMD tu Client -> phan tich -> chon thiet bi -> gui SET,
- * nhan ACK/ERROR tu thiet bi -> tra ket qua cho Client va phat UPDATE cho cac Client khac.
- * Dong thoi la noi giu cac thanh phan dung chung (registry, auth, pending), danh sach Client
- * dang ket noi va ghi log cho cua so giam sat.
+ * Trung tâm xử lý của Hub: nhận CMD từ Client -> phân tích -> chọn thiết bị -> gửi SET,
+ * nhận ACK/ERROR từ thiết bị -> trả kết quả cho Client và phát UPDATE cho các Client khác.
+ * Đồng thời là nơi giữ các thành phần dùng chung (registry, auth, pending), danh sách Client
+ * đang kết nối và ghi log cho cửa sổ giám sát.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class MessageRouter {
 
@@ -49,20 +50,20 @@ public class MessageRouter {
         registry.addListener(this::fireChanged);
     }
 
-    // ================= Thanh phan dung chung =================
+    // ================= Thành phần dùng chung =================
 
     public DeviceRegistry getRegistry() { return registry; }
     public AuthService getAuth() { return auth; }
     public PendingRequests getPending() { return pending; }
     public int getClientCount() { return clients.size(); }
 
-    // ================= Log va thong bao thay doi (cho giao dien) =================
+    // ================= Log và thông báo thay đổi (cho giao diện) =================
 
     public void addLogListener(Consumer<String> listener) {
         logListeners.add(listener);
     }
 
-    /** Duoc goi khi danh sach thiet bi hoac so Client thay doi (co the o luong bat ky). */
+    /** Được gọi khi danh sách thiết bị hoặc số Client thay đổi (có thể ở luồng bất kỳ). */
     public void addChangeListener(Runnable listener) {
         changeListeners.add(listener);
     }
@@ -72,7 +73,7 @@ public class MessageRouter {
             try {
                 r.run();
             } catch (RuntimeException ex) {
-                // bo qua loi cua giao dien
+                // bỏ qua lỗi của giao diện
             }
         }
     }
@@ -84,12 +85,12 @@ public class MessageRouter {
             try {
                 l.accept(line);
             } catch (RuntimeException ex) {
-                // bo qua loi cua giao dien
+                // bỏ qua lỗi của giao diện
             }
         }
     }
 
-    // ================= Quan ly ket noi =================
+    // ================= Quản lý kết nối =================
 
     public void trackConnection(ConnectionHandler c) {
         connections.add(c);
@@ -110,7 +111,7 @@ public class MessageRouter {
         }
     }
 
-    /** Dong moi ket noi va huy cac lenh dang cho (khi dung Hub). */
+    /** Đóng mọi kết nối và hủy các lệnh đang chờ (khi dừng Hub). */
     public void shutdown() {
         for (ConnectionHandler c : new ArrayList<>(connections)) {
             c.close();
@@ -118,9 +119,9 @@ public class MessageRouter {
         pending.clear();
     }
 
-    // ================= Client: dang nhap xong =================
+    // ================= Client: đăng nhập xong =================
 
-    /** Gui toan bo danh sach thiet bi cho Client vua dang nhap. */
+    /** Gửi toàn bộ danh sách thiết bị cho Client vừa đăng nhập. */
     public void sendStateSync(ClientHandler client) {
         Message m = Message.create(ProtocolConstants.TYPE_STATE_SYNC, HUB);
         m.setTarget(client.getUsername());
@@ -128,46 +129,79 @@ public class MessageRouter {
         client.send(m);
     }
 
-    // ================= Client gui lenh =================
+    // ================= Client gửi lệnh =================
 
     public void handleCommand(ClientHandler client, Message cmd) {
         String text = cmd.getString(ProtocolConstants.KEY_TEXT, "");
-        log("CMD [" + cmd.getId() + "] tu " + client.getUsername() + ": \"" + text + "\"");
+        log("CMD [" + cmd.getId() + "] từ " + client.getUsername() + ": \"" + text + "\"");
 
-        ParsedCommand pc = CommandParser.parse(text);
-        if (!pc.isOk()) {
-            replyError(client, cmd, pc.getErrorCode(), pc.getErrorText());
+        List<ParsedCommand> commands = CommandParser.parseAll(text);
+        if (commands.isEmpty()) {
+            replyError(client, cmd, ErrorCode.PARSE_FAILED, "Câu lệnh rỗng");
             return;
         }
 
-        List<DeviceInfo> matches = registry.find(pc.getDeviceType(), pc.getRoom());
-        if (matches.isEmpty()) {
-            replyError(client, cmd, ErrorCode.DEVICE_NOT_FOUND, "Khong tim thay thiet bi phu hop voi cau lenh");
-            return;
-        }
-
-        if (ProtocolConstants.ACTION_QUERY.equals(pc.getAction())) {
-            replyQuery(client, cmd, matches);
-            return;
-        }
-
-        if (matches.size() > 1) {
-            StringBuilder names = new StringBuilder();
-            for (DeviceInfo d : matches) {
-                if (names.length() > 0) {
-                    names.append(", ");
-                }
-                names.append(d.getName());
+        // Nếu chỉ có 1 lệnh, giữ thông báo lỗi rõ ràng như cũ; nhiều lệnh thì gửi từng thiết bị.
+        Set<String> sentDeviceIds = new HashSet<>();
+        for (ParsedCommand pc : commands) {
+            if (!pc.isOk()) {
+                replyError(client, cmd, pc.getErrorCode(), pc.getErrorText());
+                continue;
             }
-            replyError(client, cmd, ErrorCode.PARSE_FAILED,
-                    "Co nhieu thiet bi phu hop, hay noi ro phong: " + names);
-            return;
-        }
 
-        DeviceInfo target = matches.get(0);
+            List<DeviceInfo> matches = registry.find(pc.getDeviceType(), pc.getRoom());
+            if (matches.isEmpty()) {
+                replyError(client, cmd, ErrorCode.DEVICE_NOT_FOUND,
+                        "Không tìm thấy thiết bị phù hợp với câu lệnh");
+                continue;
+            }
+
+            if (ProtocolConstants.ACTION_QUERY.equals(pc.getAction())) {
+                replyQuery(client, cmd, matches);
+                continue;
+            }
+
+            // Kiểm tra quyền theo vai trò (ADMIN / USER / GUEST) trước khi gửi SET
+            AuthService.AuthDecision cmdDecision = auth.authorize(
+                    client.getUsername(), pc.getAction(), pc.getRoom(), pc.getDeviceType(), pc.isTargetAll());
+            if (!cmdDecision.isAllowed()) {
+                replyError(client, cmd, cmdDecision.getErrorCode(), cmdDecision.getReason());
+                continue;
+            }
+
+            if (matches.size() > 1 && !pc.isTargetAll()) {
+                StringBuilder names = new StringBuilder();
+                for (DeviceInfo d : matches) {
+                    if (names.length() > 0) {
+                        names.append(", ");
+                    }
+                    names.append(d.getName());
+                }
+                replyError(client, cmd, ErrorCode.PARSE_FAILED,
+                        "Có nhiều thiết bị phù hợp, hãy nói rõ phòng: " + names);
+                continue;
+            }
+
+            for (DeviceInfo target : matches) {
+                AuthService.AuthDecision devDecision = auth.authorize(
+                        client.getUsername(), pc.getAction(), target.getRoom(), target.getType(), false);
+                if (!devDecision.isAllowed()) {
+                    replyError(client, cmd, devDecision.getErrorCode(), devDecision.getReason());
+                    continue;
+                }
+                if (!sentDeviceIds.add(target.getId())) {
+                    continue; // tránh gửi trùng cùng 1 thiết bị trong cùng 1 câu lệnh
+                }
+                sendSetToDevice(client, cmd, text, pc, target);
+            }
+        }
+    }
+
+    private void sendSetToDevice(ClientHandler client, Message cmd, String text,
+            ParsedCommand pc, DeviceInfo target) {
         DeviceHandler handler = registry.getHandler(target.getId());
         if (!target.isOnline() || handler == null) {
-            replyError(client, cmd, ErrorCode.DEVICE_OFFLINE, target.getName() + " dang offline");
+            replyError(client, cmd, ErrorCode.DEVICE_OFFLINE, target.getName() + " đang offline");
             return;
         }
 
@@ -180,7 +214,7 @@ public class MessageRouter {
             set.put(ProtocolConstants.KEY_VALUE, value);
         }
 
-        // Phai them vao danh sach cho TRUOC khi gui, vi ACK co the ve rat nhanh.
+        // Phải thêm vào danh sách chờ TRƯỚC khi gửi, vì ACK có thể về rất nhanh.
         pending.add(new Pending(set.getId(), cmd, client, target.getId(), pc.getAction(), value));
         log("SET [" + set.getId() + "] -> " + target.getId() + " " + pc.getAction()
                 + (pc.hasValue() ? " " + value : ""));
@@ -188,12 +222,13 @@ public class MessageRouter {
         if (!handler.send(set)) {
             Pending p = pending.complete(set.getId(), target.getId());
             if (p != null) {
-                replyError(client, cmd, ErrorCode.DEVICE_OFFLINE, "Khong gui duoc lenh den " + target.getName());
+                replyError(client, cmd, ErrorCode.DEVICE_OFFLINE,
+                        "Không gửi được lệnh đến " + target.getName());
             }
         }
     }
 
-    /** Hanh dong QUERY: Hub tu tra loi tu danh sach thiet bi, khong can hoi thiet bi. */
+    /** Hành động QUERY: Hub tự trả lời từ danh sách thiết bị, không cần hỏi thiết bị. */
     private void replyQuery(ClientHandler client, Message cmd, List<DeviceInfo> matches) {
         StringBuilder sb = new StringBuilder();
         List<DeviceInfo> copies = new ArrayList<>();
@@ -212,25 +247,25 @@ public class MessageRouter {
         log("QUERY [" + cmd.getId() + "] -> " + sb);
     }
 
-    // ================= Thiet bi tra loi =================
+    // ================= Thiết bị trả lời =================
 
     public void handleDeviceReply(DeviceHandler device, Message m) {
         Pending p = pending.complete(m.getId(), device.getDeviceId());
         if (p == null) {
-            log("Bo qua " + m.getType() + " [" + m.getId() + "] tu " + device.getDeviceId()
-                    + " (khong co lenh dang cho, co the da het han)");
+            log("Bỏ qua " + m.getType() + " [" + m.getId() + "] từ " + device.getDeviceId()
+                    + " (không có lệnh đang chờ, có thể đã hết hạn)");
             return;
         }
 
         if (m.isType(ProtocolConstants.TYPE_ERROR)) {
             String code = m.getErrorCode() != null ? m.getErrorCode() : ErrorCode.INTERNAL_ERROR;
             String text = m.getString(ProtocolConstants.KEY_MESSAGE, ErrorCode.describe(code));
-            log("ERROR [" + m.getId() + "] tu " + p.deviceId + ": " + code + " - " + text);
+            log("ERROR [" + m.getId() + "] từ " + p.deviceId + ": " + code + " - " + text);
             replyError(p.client, p.clientRequest, code, text);
             return;
         }
 
-        // ACK: uu tien trang thai thiet bi bao ve; neu khong co thi suy ra tu hanh dong da gui
+        // ACK: ưu tiên trạng thái thiết bị báo về; nếu không có thì suy ra từ hành động đã gửi
         DeviceInfo reported = m.getObject(ProtocolConstants.KEY_DEVICE, DeviceInfo.class);
         if (reported != null) {
             registry.updateState(p.deviceId, reported.isOn(), reported.getValue());
@@ -239,7 +274,7 @@ public class MessageRouter {
         }
         DeviceInfo info = registry.get(p.deviceId);
         long ms = System.currentTimeMillis() - p.createdAt;
-        log("ACK [" + m.getId() + "] tu " + p.deviceId + " (" + ms + " ms)");
+        log("ACK [" + m.getId() + "] từ " + p.deviceId + " (" + ms + " ms)");
 
         Message ack = Message.ack(p.clientRequest, HUB);
         ack.setAction(p.action);
@@ -255,33 +290,33 @@ public class MessageRouter {
     }
 
     private void onTimeout(Pending p) {
-        log("TIMEOUT [" + p.hubId + "]: " + p.deviceId + " khong tra ACK");
+        log("TIMEOUT [" + p.hubId + "]: " + p.deviceId + " không trả ACK");
         replyError(p.client, p.clientRequest, ErrorCode.TIMEOUT, null);
     }
 
-    // ================= Thiet bi ket noi / mat ket noi =================
+    // ================= Thiết bị kết nối / mất kết nối =================
 
     public void onDeviceRegistered(DeviceHandler device) {
         DeviceInfo info = device.getInfo();
         DeviceHandler old = registry.register(info, device);
         if (old != null) {
-            log("Thiet bi " + info.getId() + " ket noi lai, dong ket noi cu");
+            log("Thiết bị " + info.getId() + " kết nối lại, đóng kết nối cũ");
             old.getConnection().close();
         }
-        log("Thiet bi online: " + info);
+        log("Thiết bị online: " + info);
         broadcastUpdate(info, null);
     }
 
     public void onDeviceDisconnected(DeviceHandler device) {
         String id = device.getDeviceId();
         if (!registry.markOffline(id, device)) {
-            return; // ket noi cu da bi thay the, thiet bi van dang online o ket noi moi
+            return; // kết nối cũ đã bị thay thế, thiết bị vẫn đang online ở kết nối mới
         }
-        log("Thiet bi offline: " + id);
+        log("Thiết bị offline: " + id);
 
         for (Pending p : pending.removeByDevice(id)) {
             replyError(p.client, p.clientRequest, ErrorCode.DEVICE_OFFLINE,
-                    "Thiet bi mat ket noi khi dang xu ly lenh");
+                    "Thiết bị mất kết nối khi đang xử lý lệnh");
         }
         DeviceInfo info = registry.get(id);
         if (info != null) {
@@ -289,7 +324,7 @@ public class MessageRouter {
         }
     }
 
-    // ================= Gui cho Client =================
+    // ================= Gửi cho Client =================
 
     private void replyError(ClientHandler client, Message request, String code, String text) {
         String shown = text != null ? text : ErrorCode.describe(code);
@@ -297,7 +332,7 @@ public class MessageRouter {
         client.send(Message.error(request, HUB, code, shown));
     }
 
-    /** Phat UPDATE (trang thai 1 thiet bi) cho moi Client, tru except (co the null). */
+    /** Phát UPDATE (trạng thái 1 thiết bị) cho mọi Client, trừ except (có thể null). */
     public void broadcastUpdate(DeviceInfo info, ClientHandler except) {
         Message u = Message.create(ProtocolConstants.TYPE_UPDATE, HUB);
         u.setTarget("ALL");
@@ -309,20 +344,20 @@ public class MessageRouter {
         }
     }
 
-    // ================= Van ban phan hoi =================
+    // ================= Văn bản phản hồi =================
 
     private static String resultText(DeviceInfo d, String action, int value) {
-        String name = d != null ? d.getName() : "thiet bi";
+        String name = d != null ? d.getName() : "thiết bị";
         if (ProtocolConstants.ACTION_ON.equals(action)) {
-            return "Da bat " + name;
+            return "Đã bật " + name;
         }
         if (ProtocolConstants.ACTION_OFF.equals(action)) {
-            return "Da tat " + name;
+            return "Đã tắt " + name;
         }
         if (d != null && ProtocolConstants.DEVICE_AC.equals(d.getType())) {
-            return "Da dat " + name + " o " + value + " do C";
+            return "Đã đặt " + name + " ở " + value + " độ C";
         }
-        return "Da dat " + name + " o toc do " + value;
+        return "Đã đặt " + name + " ở tốc độ " + value;
     }
 
     private static String describeState(DeviceInfo d) {
@@ -330,13 +365,13 @@ public class MessageRouter {
             return d.getName() + ": offline";
         }
         if (!d.isOn()) {
-            return d.getName() + ": dang tat";
+            return d.getName() + ": đang tắt";
         }
-        String s = d.getName() + ": dang bat";
+        String s = d.getName() + ": đang bật";
         if (ProtocolConstants.DEVICE_AC.equals(d.getType())) {
-            s += ", " + d.getValue() + " do C";
+            s += ", " + d.getValue() + " độ C";
         } else if (ProtocolConstants.DEVICE_FAN.equals(d.getType())) {
-            s += ", toc do " + d.getValue();
+            s += ", tốc độ " + d.getValue();
         }
         return s;
     }

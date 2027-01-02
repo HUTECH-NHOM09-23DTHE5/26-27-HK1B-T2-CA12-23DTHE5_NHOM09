@@ -5,26 +5,52 @@ import client.voice.SpeechService;
 import common.Config;
 import common.DeviceInfo;
 import common.ProtocolConstants;
+import common.UiTheme;
+import common.UiTheme.RoundedPanel;
+import common.UiTheme.StatusPill;
+import common.UiTheme.StyledButton;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import javax.swing.*;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeModel;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 
 /**
- * Giao dien Client: dang nhap, nhap lenh van ban/giong noi, xem thiet bi theo phong.
+ * Giao diện Client điều khiển nhà thông minh theo Linear design system:
+ * - Thanh đăng nhập gọn gàng, huy hiệu trạng thái kết nối.
+ * - Danh sách thiết bị hiển thị dạng thẻ (card) nhóm theo phòng, có nút BẬT/TẮT ngay trên từng thẻ.
+ * - Khung phản hồi thời gian thực và thanh nhập lệnh văn bản/giọng nói phía dưới.
  *
- * @author Ho ten: Thai Phong [dien day du]
- *         MSSV: [dien MSSV]
- *         Lop: 23DTHE5
+ * @author Họ tên: Nguyễn Thái Phong
+ *         MSSV: 2380615004
+ *         Lớp: 23DTHE5
  */
 public class ClientMainFrame extends JFrame {
 
@@ -32,101 +58,161 @@ public class ClientMainFrame extends JFrame {
     private final JTextField txtPort = new JTextField(String.valueOf(Config.HUB_PORT), 5);
     private final JTextField txtUser = new JTextField("client1", 8);
     private final JPasswordField txtPass = new JPasswordField("123456", 8);
-    private final JButton btnLogin = new JButton("Đăng nhập");
-    private final JButton btnRegister = new JButton("Tạo tài khoản");
-    private final JButton btnLogout = new JButton("Đăng xuất");
-    private final JTextField txtCommand = new JTextField();
-    private final JButton btnSend = new JButton("Gửi");
-    private final JButton btnVoice = new JButton("🎤 Nói");
-    private final JButton btnOn = new JButton("Bật");
-    private final JButton btnOff = new JButton("Tắt");
-    private final JTextArea txtLog = new JTextArea();
-    private final JLabel lblStatus = new JLabel("Chưa đăng nhập");
+    private final StyledButton btnLogin = UiTheme.primaryButton("Đăng nhập");
+    private final StyledButton btnRegister = UiTheme.ghostButton("Tạo tài khoản");
+    private final StyledButton btnLogout = UiTheme.dangerButton("Đăng xuất");
+    private final StatusPill statusPill = new StatusPill("● Chưa đăng nhập", UiTheme.TEXT_MUTED, UiTheme.SURFACE);
 
-    private final DefaultMutableTreeNode root = new DefaultMutableTreeNode("Nhà của tôi");
-    private final DefaultTreeModel treeModel = new DefaultTreeModel(root);
-    private final JTree tree = new JTree(treeModel);
-    private final Map<String, DeviceInfo> devices = new LinkedHashMap<>(); // chi dung tren EDT
+    private final JTextField txtCommand = new JTextField();
+    private final StyledButton btnSend = UiTheme.primaryButton("Gửi lệnh");
+    private final StyledButton btnVoice = UiTheme.ghostButton("🎤 Nói");
+    private final StyledButton btnOn = UiTheme.successButton("Bật");
+    private final StyledButton btnOff = UiTheme.dangerButton("Tắt");
+
+    private final JTextArea txtLog = new JTextArea();
+    private final JPanel roomsContainer = new JPanel();
+    private final Map<String, DeviceInfo> devices = new LinkedHashMap<>(); // chỉ dùng trên EDT
+    private String selectedDeviceId;
 
     private final SpeechService speech = new SpeechService();
     private ClientNetwork network;
 
-    /** Nut la cua cay thiet bi. */
-    private static final class Leaf {
-        final DeviceInfo d;
-
-        Leaf(DeviceInfo d) {
-            this.d = d;
-        }
-
-        @Override
-        public String toString() {
-            String state = !d.isOnline() ? "offline" : d.isOn() ? "ĐANG BẬT" : "đang tắt";
-            if (d.isOnline() && d.isOn()) {
-                if (ProtocolConstants.DEVICE_AC.equals(d.getType())) {
-                    state += ", " + d.getValue() + " °C";
-                } else if (ProtocolConstants.DEVICE_FAN.equals(d.getType())) {
-                    state += ", mức " + d.getValue();
-                }
-            }
-            return d.getName() + " — " + state;
-        }
+    public ClientMainFrame() {
+        super("Smart Home — Điều khiển (Nhóm 09)");
+        UiTheme.applyDefaults();
+        buildUi();
+        setState(false, false);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setPreferredSize(new Dimension(960, 640));
+        setMinimumSize(new Dimension(780, 520));
+        pack();
+        setLocationRelativeTo(null);
     }
 
-    public ClientMainFrame() {
-        super("Smart Home - Điều khiển (Nhóm 09)");
+    private void buildUi() {
+        JPanel root = new JPanel(new BorderLayout(0, 12));
+        root.setBackground(UiTheme.BG);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
 
-        JPanel login = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        login.add(new JLabel("IP Hub:"));
-        login.add(txtHost);
-        login.add(new JLabel("Cổng:"));
-        login.add(txtPort);
-        login.add(new JLabel("Tài khoản:"));
-        login.add(txtUser);
-        login.add(new JLabel("Mật khẩu:"));
-        login.add(txtPass);
-        JPanel loginButtons = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        loginButtons.add(btnLogin);
-        loginButtons.add(btnRegister);
-        loginButtons.add(btnLogout);
-        loginButtons.add(lblStatus);
-        JPanel top = new JPanel(new GridLayout(2, 1));
-        top.add(login);
-        top.add(loginButtons);
+        // --- Header & Login card ---
+        RoundedPanel topCard = new RoundedPanel(14, UiTheme.SURFACE_ALT, UiTheme.BORDER);
+        topCard.setLayout(new BorderLayout(0, 10));
+        topCard.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
-        txtLog.setEditable(false);
-        txtLog.setLineWrap(true);
-        txtLog.setWrapStyleWord(true);
-        JScrollPane treeScroll = new JScrollPane(tree);
-        treeScroll.setBorder(BorderFactory.createTitledBorder("Thiết bị theo phòng"));
+        JPanel brandRow = new JPanel(new BorderLayout());
+        brandRow.setOpaque(false);
+        JLabel lblBrand = new JLabel("Smart Home");
+        lblBrand.setFont(UiTheme.FONT_TITLE);
+        lblBrand.setForeground(UiTheme.TEXT);
+        JLabel lblSub = new JLabel("Nhóm 09 · Điều khiển thiết bị qua mạng");
+        lblSub.setFont(UiTheme.FONT_SMALL.deriveFont(12f));
+        lblSub.setForeground(UiTheme.TEXT_MUTED);
+        JPanel brandText = new JPanel(new GridLayout(2, 1, 0, 1));
+        brandText.setOpaque(false);
+        brandText.add(lblBrand);
+        brandText.add(lblSub);
+        brandRow.add(brandText, BorderLayout.WEST);
+        brandRow.add(statusPill, BorderLayout.EAST);
+
+        UiTheme.styleTextField(txtHost);
+        UiTheme.styleTextField(txtPort);
+        UiTheme.styleTextField(txtUser);
+        UiTheme.stylePasswordField(txtPass);
+
+        JPanel loginRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        loginRow.setOpaque(false);
+        loginRow.add(mutedLabel("IP Hub:"));
+        loginRow.add(txtHost);
+        loginRow.add(mutedLabel("Cổng:"));
+        loginRow.add(txtPort);
+        loginRow.add(mutedLabel("Tài khoản:"));
+        loginRow.add(txtUser);
+        loginRow.add(mutedLabel("Mật khẩu:"));
+        loginRow.add(txtPass);
+        loginRow.add(btnLogin);
+        loginRow.add(btnRegister);
+        loginRow.add(btnLogout);
+
+        topCard.add(brandRow, BorderLayout.NORTH);
+        topCard.add(loginRow, BorderLayout.SOUTH);
+
+        // --- Center: Room Device Cards (left) + Feedback Feed (right) ---
+        roomsContainer.setLayout(new BoxLayout(roomsContainer, BoxLayout.Y_AXIS));
+        roomsContainer.setBackground(UiTheme.BG);
+        roomsContainer.setBorder(BorderFactory.createEmptyBorder(4, 4, 8, 4));
+        JScrollPane cardsScroll = new JScrollPane(roomsContainer);
+        UiTheme.styleScrollPane(cardsScroll);
+        cardsScroll.getViewport().setBackground(UiTheme.BG);
+        cardsScroll.setBorder(null);
+
+        RoundedPanel devicesCard = new RoundedPanel(12, UiTheme.SURFACE, UiTheme.BORDER);
+        devicesCard.setLayout(new BorderLayout(0, 8));
+        devicesCard.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+        devicesCard.add(UiTheme.sectionLabel("Thiết bị theo phòng"), BorderLayout.NORTH);
+        devicesCard.add(cardsScroll, BorderLayout.CENTER);
+
+        UiTheme.styleLogArea(txtLog);
         JScrollPane logScroll = new JScrollPane(txtLog);
-        logScroll.setBorder(BorderFactory.createTitledBorder("Phản hồi"));
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, treeScroll, logScroll);
-        split.setDividerLocation(320);
+        UiTheme.styleScrollPane(logScroll);
+        RoundedPanel logCard = new RoundedPanel(12, UiTheme.SURFACE, UiTheme.BORDER);
+        logCard.setLayout(new BorderLayout(0, 8));
+        logCard.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+        JPanel logHeader = new JPanel(new BorderLayout());
+        logHeader.setOpaque(false);
+        logHeader.add(UiTheme.sectionLabel("Phản hồi từ Hub"), BorderLayout.WEST);
+        StyledButton btnClearLog = UiTheme.ghostButton("Xóa");
+        btnClearLog.addActionListener(e -> txtLog.setText(""));
+        logHeader.add(btnClearLog, BorderLayout.EAST);
+        logCard.add(logHeader, BorderLayout.NORTH);
+        logCard.add(logScroll, BorderLayout.CENTER);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, devicesCard, logCard);
+        UiTheme.styleSplitPane(split);
+        split.setResizeWeight(0.62);
+
+        // --- Bottom command dock ---
+        RoundedPanel dock = new RoundedPanel(14, UiTheme.SURFACE_ALT, UiTheme.BORDER);
+        dock.setLayout(new BorderLayout(10, 6));
+        dock.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
+
+        JLabel cmdHint = new JLabel("Câu lệnh (vd: \"Bật đèn phòng khách\", \"Bật đèn, quạt và điều hòa phòng khách\", \"Tắt hết thiết bị\")");
+        cmdHint.setFont(UiTheme.FONT_SMALL.deriveFont(11.5f));
+        cmdHint.setForeground(UiTheme.TEXT_MUTED);
+
+        UiTheme.styleTextField(txtCommand);
+        txtCommand.setFont(UiTheme.FONT_BODY.deriveFont(14f));
+        txtCommand.setPreferredSize(new Dimension(200, 38));
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        actions.setOpaque(false);
         actions.add(btnSend);
         actions.add(btnVoice);
         actions.add(btnOn);
         actions.add(btnOff);
-        JPanel bottom = new JPanel(new BorderLayout(6, 0));
-        bottom.setBorder(BorderFactory.createTitledBorder("Câu lệnh (vd: Bật đèn phòng khách)"));
-        bottom.add(txtCommand, BorderLayout.CENTER);
-        bottom.add(actions, BorderLayout.EAST);
 
-        add(top, BorderLayout.NORTH);
-        add(split, BorderLayout.CENTER);
-        add(bottom, BorderLayout.SOUTH);
+        dock.add(cmdHint, BorderLayout.NORTH);
+        dock.add(txtCommand, BorderLayout.CENTER);
+        dock.add(actions, BorderLayout.EAST);
 
+        root.add(topCard, BorderLayout.NORTH);
+        root.add(split, BorderLayout.CENTER);
+        root.add(dock, BorderLayout.SOUTH);
+        setContentPane(root);
+
+        // --- Sự kiện ---
         btnLogin.addActionListener(e -> connect(false));
         btnRegister.addActionListener(e -> connect(true));
-        btnLogout.addActionListener(e -> network.disconnect());
+        btnLogout.addActionListener(e -> {
+            if (network != null) {
+                network.disconnect();
+            }
+        });
         btnSend.addActionListener(e -> sendText());
         txtCommand.addActionListener(e -> sendText());
         btnVoice.addActionListener(e -> {
             txtCommand.setText("");
             txtCommand.requestFocusInWindow();
-            // cho o nhap nhan con tro xong moi mo Voice Typing
+            // chờ ô nhập nhận con trỏ xong mới mở Voice Typing
             SwingUtilities.invokeLater(() -> {
                 if (!speech.start()) {
                     log("Máy này không hỗ trợ nhập giọng nói (cần Windows).");
@@ -136,12 +222,17 @@ public class ClientMainFrame extends JFrame {
         btnOn.addActionListener(e -> quickCommand("Bật"));
         btnOff.addActionListener(e -> quickCommand("Tắt"));
 
-        setState(false, false);
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setPreferredSize(new Dimension(820, 540));
-        pack();
-        setLocationRelativeTo(null);
+        rebuildRoomCards();
     }
+
+    private static JLabel mutedLabel(String text) {
+        JLabel l = new JLabel(text);
+        l.setForeground(UiTheme.TEXT_MUTED);
+        l.setFont(UiTheme.FONT_SMALL.deriveFont(Font.BOLD, 11.5f));
+        return l;
+    }
+
+    // ================= Kết nối =================
 
     private void connect(boolean createAccount) {
         String host = txtHost.getText().trim();
@@ -157,14 +248,19 @@ public class ClientMainFrame extends JFrame {
             log("Hãy nhập đủ IP, cổng, tài khoản và mật khẩu hợp lệ.");
             return;
         }
+        if (createAccount && pass.length() < 4) {
+            log("Mật khẩu phải có ít nhất 4 ký tự khi tạo tài khoản.");
+            return;
+        }
         setState(false, true);
-        lblStatus.setText("Đang kết nối...");
+        statusPill.setStatus("● Đang kết nối...", UiTheme.WARNING, UiTheme.WARNING_BG);
+
         network = new ClientNetwork(new ClientNetwork.Listener() {
             @Override
             public void onConnected() {
                 SwingUtilities.invokeLater(() -> {
                     setState(true, false);
-                    lblStatus.setText("Đã đăng nhập: " + user);
+                    statusPill.setStatus("● Đã đăng nhập: " + user, UiTheme.SUCCESS, UiTheme.SUCCESS_BG);
                 });
             }
 
@@ -172,9 +268,10 @@ public class ClientMainFrame extends JFrame {
             public void onDisconnected(String reason) {
                 SwingUtilities.invokeLater(() -> {
                     setState(false, false);
-                    lblStatus.setText("Chưa đăng nhập");
+                    statusPill.setStatus("● Chưa đăng nhập", UiTheme.TEXT_MUTED, UiTheme.SURFACE);
                     devices.clear();
-                    rebuildTree();
+                    selectedDeviceId = null;
+                    rebuildRoomCards();
                     log(reason);
                 });
             }
@@ -186,7 +283,7 @@ public class ClientMainFrame extends JFrame {
                     for (DeviceInfo d : list) {
                         devices.put(d.getId(), d);
                     }
-                    rebuildTree();
+                    rebuildRoomCards();
                 });
             }
 
@@ -194,7 +291,7 @@ public class ClientMainFrame extends JFrame {
             public void onDevice(DeviceInfo d) {
                 SwingUtilities.invokeLater(() -> {
                     devices.put(d.getId(), d);
-                    rebuildTree();
+                    rebuildRoomCards();
                 });
             }
 
@@ -206,6 +303,8 @@ public class ClientMainFrame extends JFrame {
         network.connect(host, port, user, pass, createAccount);
     }
 
+    // ================= Điều khiển =================
+
     private void sendText() {
         String text = txtCommand.getText().trim();
         if (!text.isEmpty() && network != null && network.sendCommand(text)) {
@@ -214,42 +313,194 @@ public class ClientMainFrame extends JFrame {
         }
     }
 
-    /** Nut Bat/Tat cho thiet bi dang chon tren cay. */
-    private void quickCommand(String verb) {
-        DefaultMutableTreeNode node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
-        if (node == null || !(node.getUserObject() instanceof Leaf)) {
-            log("Hãy chọn một thiết bị trên danh sách.");
-            return;
-        }
-        DeviceInfo d = ((Leaf) node.getUserObject()).d;
+    private void sendQuickForDevice(String verb, DeviceInfo d) {
         String type = ProtocolConstants.DEVICE_LIGHT.equals(d.getType()) ? "đèn"
                 : ProtocolConstants.DEVICE_FAN.equals(d.getType()) ? "quạt" : "điều hòa";
-        txtCommand.setText(verb + " " + type + " " + roomName(d.getRoom()).toLowerCase());
-        sendText();
+        String cmdText = verb + " " + type + " " + roomName(d.getRoom()).toLowerCase();
+        if (network != null && network.sendCommand(cmdText)) {
+            log("Bạn: " + cmdText);
+        }
     }
 
-    private void rebuildTree() {
-        DefaultMutableTreeNode selected = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
-        String selectedId = selected != null && selected.getUserObject() instanceof Leaf
-                ? ((Leaf) selected.getUserObject()).d.getId() : null;
+    /** Nút Bật/Tắt cho thiết bị đang chọn trên lưới thẻ. */
+    private void quickCommand(String verb) {
+        if (selectedDeviceId == null || !devices.containsKey(selectedDeviceId)) {
+            log("Hãy bấm chọn một thẻ thiết bị trước.");
+            return;
+        }
+        sendQuickForDevice(verb, devices.get(selectedDeviceId));
+    }
 
-        Map<String, DefaultMutableTreeNode> rooms = new TreeMap<>();
-        DefaultMutableTreeNode toSelect = null;
+    // ================= Vẽ lưới thẻ thiết bị theo phòng =================
+
+    private void rebuildRoomCards() {
+        roomsContainer.removeAll();
+        if (devices.isEmpty()) {
+            JPanel empty = new JPanel(new FlowLayout(FlowLayout.CENTER));
+            empty.setOpaque(false);
+            empty.setBorder(BorderFactory.createEmptyBorder(40, 10, 40, 10));
+            JLabel msg = new JLabel(network == null
+                    ? "Đăng nhập để xem và điều khiển thiết bị trong nhà."
+                    : "Chưa có thiết bị nào kết nối tới Hub.");
+            msg.setForeground(UiTheme.TEXT_MUTED);
+            msg.setFont(UiTheme.FONT_BODY);
+            empty.add(msg);
+            roomsContainer.add(empty);
+            roomsContainer.revalidate();
+            roomsContainer.repaint();
+            return;
+        }
+
+        Map<String, List<DeviceInfo>> byRoom = new TreeMap<>();
         for (DeviceInfo d : devices.values()) {
-            DefaultMutableTreeNode leaf = new DefaultMutableTreeNode(new Leaf(d));
-            rooms.computeIfAbsent(roomName(d.getRoom()), DefaultMutableTreeNode::new).add(leaf);
-            if (d.getId().equals(selectedId)) {
-                toSelect = leaf;
+            byRoom.computeIfAbsent(roomName(d.getRoom()), k -> new ArrayList<>()).add(d);
+        }
+
+        for (Map.Entry<String, List<DeviceInfo>> entry : byRoom.entrySet()) {
+            JLabel roomHeader = new JLabel("  " + entry.getKey().toUpperCase()
+                    + "  (" + entry.getValue().size() + ")");
+            roomHeader.setFont(UiTheme.FONT_SMALL.deriveFont(Font.BOLD, 11.5f));
+            roomHeader.setForeground(UiTheme.ACCENT);
+            roomHeader.setAlignmentX(LEFT_ALIGNMENT);
+            roomHeader.setBorder(BorderFactory.createEmptyBorder(8, 2, 6, 2));
+            roomsContainer.add(roomHeader);
+
+            JPanel grid = new JPanel(new GridLayout(0, 2, 10, 10));
+            grid.setOpaque(false);
+            grid.setAlignmentX(LEFT_ALIGNMENT);
+            grid.setMaximumSize(new Dimension(Integer.MAX_VALUE, 10000));
+            for (DeviceInfo d : entry.getValue()) {
+                grid.add(createDeviceCard(d));
             }
+            // Nếu số lẻ, thêm ô trống giữ kích thước thẻ cân đối
+            if (entry.getValue().size() % 2 == 1) {
+                JPanel spacer = new JPanel();
+                spacer.setOpaque(false);
+                grid.add(spacer);
+            }
+            roomsContainer.add(grid);
+            roomsContainer.add(Box.createVerticalStrut(6));
         }
-        root.removeAllChildren();
-        rooms.values().forEach(root::add);
-        treeModel.reload();
-        for (int i = 0; i < tree.getRowCount(); i++) {
-            tree.expandRow(i);
+
+        roomsContainer.revalidate();
+        roomsContainer.repaint();
+    }
+
+    private JPanel createDeviceCard(DeviceInfo d) {
+        boolean isSelected = d.getId().equals(selectedDeviceId);
+        boolean isOn = d.isOnline() && d.isOn();
+
+        Color fill = UiTheme.SURFACE;
+        Color border = isSelected ? UiTheme.ACCENT
+                : !d.isOnline() ? new Color(120, 48, 52)
+                : UiTheme.BORDER;
+
+        RoundedPanel card = new RoundedPanel(12, fill, border);
+        card.setBorderWidth(isSelected ? 2f : 1.2f);
+        card.setLayout(new BorderLayout(10, 6));
+        card.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+        card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        card.setPreferredSize(new Dimension(220, 96));
+
+        // Icon vector nhỏ
+        DeviceBadgeIcon icon = new DeviceBadgeIcon(d.getType(), d.isOnline(), isOn);
+        card.add(icon, BorderLayout.WEST);
+
+        // Thông tin thiết bị
+        JPanel info = new JPanel(new GridLayout(2, 1, 0, 2));
+        info.setOpaque(false);
+        JLabel lblName = new JLabel(d.getName());
+        lblName.setFont(UiTheme.FONT_BOLD.deriveFont(13.5f));
+        lblName.setForeground(UiTheme.TEXT);
+
+        String sub;
+        Color subColor;
+        if (!d.isOnline()) {
+            sub = "● Offline";
+            subColor = UiTheme.DANGER;
+        } else if (d.isOn()) {
+            sub = "● ĐANG BẬT";
+            if (ProtocolConstants.DEVICE_AC.equals(d.getType())) {
+                sub += " · " + d.getValue() + " °C";
+            } else if (ProtocolConstants.DEVICE_FAN.equals(d.getType())) {
+                sub += " · Mức " + d.getValue();
+            }
+            subColor = UiTheme.SUCCESS;
+        } else {
+            sub = "○ Đang tắt";
+            subColor = UiTheme.TEXT_MUTED;
         }
-        if (toSelect != null) {
-            tree.setSelectionPath(new javax.swing.tree.TreePath(toSelect.getPath()));
+        JLabel lblSub = new JLabel(sub);
+        lblSub.setFont(UiTheme.FONT_SMALL.deriveFont(Font.BOLD, 11.5f));
+        lblSub.setForeground(subColor);
+
+        info.add(lblName);
+        info.add(lblSub);
+        card.add(info, BorderLayout.CENTER);
+
+        // Nút bật/tắt nhanh ngay trên thẻ
+        String btnLabel = isOn ? "TẮT" : "BẬT";
+        StyledButton toggle = isOn ? UiTheme.dangerButton(btnLabel) : UiTheme.successButton(btnLabel);
+        toggle.setEnabled(d.isOnline() && network != null);
+        toggle.setPreferredSize(new Dimension(64, 30));
+        toggle.addActionListener(e -> {
+            selectedDeviceId = d.getId();
+            sendQuickForDevice(isOn ? "Tắt" : "Bật", d);
+        });
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 18));
+        right.setOpaque(false);
+        right.add(toggle);
+        card.add(right, BorderLayout.EAST);
+
+        MouseAdapter selectListener = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                selectedDeviceId = d.getId();
+                rebuildRoomCards();
+            }
+        };
+        card.addMouseListener(selectListener);
+        info.addMouseListener(selectListener);
+        return card;
+    }
+
+    /** Vẽ huy hiệu tròn đặc trưng cho Đèn / Quạt / Điều hòa bằng Graphics2D. */
+    private static class DeviceBadgeIcon extends JComponent {
+        private final String type;
+        private final boolean online;
+        private final boolean on;
+
+        DeviceBadgeIcon(String type, boolean online, boolean on) {
+            this.type = type;
+            this.online = online;
+            this.on = on;
+            setPreferredSize(new Dimension(42, 42));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int s = 38;
+            int ox = (getWidth() - s) / 2;
+            int oy = (getHeight() - s) / 2;
+
+            Color accent = !online ? UiTheme.DANGER
+                    : on ? UiTheme.ACCENT
+                    : UiTheme.TEXT_MUTED;
+            g2.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 40));
+            g2.fillOval(ox, oy, s, s);
+            g2.setColor(accent);
+            g2.drawOval(ox, oy, s, s);
+
+            String glyph = ProtocolConstants.DEVICE_LIGHT.equals(type) ? "Đ"
+                    : ProtocolConstants.DEVICE_FAN.equals(type) ? "Q" : "ĐH";
+            g2.setFont(new Font(UiTheme.FONT_NAME, Font.BOLD, glyph.length() > 1 ? 13 : 16));
+            java.awt.FontMetrics fm = g2.getFontMetrics();
+            int tx = ox + (s - fm.stringWidth(glyph)) / 2;
+            int ty = oy + (s - fm.getHeight()) / 2 + fm.getAscent();
+            g2.drawString(glyph, tx, ty);
+            g2.dispose();
         }
     }
 
@@ -272,6 +523,7 @@ public class ClientMainFrame extends JFrame {
         for (JComponent c : new JComponent[] {txtCommand, btnSend, btnVoice, btnOn, btnOff}) {
             c.setEnabled(connected);
         }
+        rebuildRoomCards();
     }
 
     private void log(String text) {

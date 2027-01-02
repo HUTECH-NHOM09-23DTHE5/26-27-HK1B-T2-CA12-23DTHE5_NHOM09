@@ -5,12 +5,12 @@ import java.awt.Robot;
 import java.awt.event.KeyEvent;
 
 /**
- * Nhap lenh bang giong noi qua tinh nang Voice Typing cua Windows (Win + H):
- * chu nhan dang duoc go thang vao o dang co con tro. Can Internet va bo go tieng Viet.
+ * Nhập lệnh bằng giọng nói qua tính năng Voice Typing của Windows (Win + H):
+ * chữ nhận dạng được gõ thẳng vào ô đang có con trỏ. Cần Internet và bộ gõ tiếng Việt.
  *
- * @author Ho ten: Thai Phong [dien day du]
- *         MSSV: [dien MSSV]
- *         Lop: 23DTHE5
+ * @author Họ tên: Nguyễn Thái Phong
+ *         MSSV: 2380615004
+ *         Lớp: 23DTHE5
  */
 public class SpeechService {
 
@@ -18,7 +18,7 @@ public class SpeechService {
         return System.getProperty("os.name", "").startsWith("Windows");
     }
 
-    /** Mo thanh Voice Typing. Nguoi goi phai dat con tro vao o nhap truoc. */
+    /** Mở thanh Voice Typing. Người gọi phải đặt con trỏ vào ô nhập trước. */
     public boolean start() {
         if (!isSupported()) {
             return false;

@@ -1,23 +1,23 @@
 package common;
 
 /**
- * Thong tin va trang thai cua mot thiet bi. Cac truong dung volatile vi nhieu luong cung doc/ghi.
+ * Thông tin và trạng thái của một thiết bị. Các trường dùng volatile vì nhiều luồng cùng đọc/ghi.
  *
- * @author Ho ten: Vo Ngoc Duc Manh
+ * @author Họ tên: Võ Ngọc Đức Mạnh
  *         MSSV: 2380601321
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class DeviceInfo {
 
-    private String id;     // vi du: light_living_room
-    private String name;   // vi du: Den phong khach
-    private String room;   // vi du: living_room
+    private String id;     // ví dụ: light_living_room
+    private String name;   // ví dụ: Đèn phòng khách
+    private String room;   // ví dụ: living_room
     private String type;   // light / fan / ac
     private volatile boolean on;
-    private volatile int value;      // nhiet do (ac) hoac toc do (fan); den thi bo qua
+    private volatile int value;      // nhiệt độ (ac) hoặc tốc độ (fan); đèn thì bỏ qua
     private volatile boolean online;
 
-    /** Gson can constructor khong tham so. */
+    /** Gson cần constructor không tham số. */
     public DeviceInfo() {
     }
 
@@ -28,12 +28,12 @@ public class DeviceInfo {
         this.type = type;
     }
 
-    /** Tao id theo quy uoc loai_phong, vi du makeId("light","living_room") -> light_living_room. */
+    /** Tạo id theo quy ước loại_phòng, ví dụ makeId("light","living_room") -> light_living_room. */
     public static String makeId(String type, String room) {
         return type + "_" + room;
     }
 
-    /** Ban sao de gui di (tranh luong khac sua trong luc dang chuyen thanh JSON). */
+    /** Bản sao để gửi đi (tránh luồng khác sửa trong lúc đang chuyển thành JSON). */
     public DeviceInfo copy() {
         DeviceInfo d = new DeviceInfo(id, name, room, type);
         d.on = this.on;

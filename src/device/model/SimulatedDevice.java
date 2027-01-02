@@ -6,15 +6,15 @@ import common.ErrorCode;
 import common.ProtocolConstants;
 
 /**
- * Mo phong trang thai va logic xu ly lenh cua mot thiet bi trong nha thong minh.
+ * Mô phỏng trạng thái và logic xử lý lệnh của một thiết bị trong nhà thông minh.
  *
- * @author Ho ten: Dinh Nguyen Hoang Trang Nha
- *         MSSV: [dien MSSV]
- *         Lop: 23DTHE5
+ * @author Họ tên: Đinh Nguyễn Hoàng Trang Nhã
+ *         MSSV: 2380614696
+ *         Lớp: 23DTHE5
  */
 public class SimulatedDevice {
 
-    /** Ket qua sau khi ap dung mot lenh SET len thiet bi. */
+    /** Kết quả sau khi áp dụng một lệnh SET lên thiết bị. */
     public static final class ApplyResult {
         private final boolean ok;
         private final String errorCode;
@@ -50,7 +50,7 @@ public class SimulatedDevice {
         this.info.setOn(false);
         this.info.setOnline(false);
 
-        // Dat gia tri mac dinh hop le theo tung loai thiet bi
+        // Đặt giá trị mặc định hợp lệ theo từng loại thiết bị
         if (ProtocolConstants.DEVICE_AC.equals(type)) {
             this.info.setValue(25);
         } else if (ProtocolConstants.DEVICE_FAN.equals(type)) {
@@ -68,35 +68,35 @@ public class SimulatedDevice {
         info.setOnline(online);
     }
 
-    /** Tra ve ban sao an toan de gui qua mang hoac hien thi len giao dien. */
+    /** Trả về bản sao an toàn để gửi qua mạng hoặc hiển thị lên giao diện. */
     public synchronized DeviceInfo snapshot() {
         return info.copy();
     }
 
     /**
-     * Ap dung lenh SET (ON / OFF / SET_VALUE) tu Hub.
+     * Áp dụng lệnh SET (ON / OFF / SET_VALUE) từ Hub.
      */
     public synchronized ApplyResult applyCommand(String action, int value, boolean hasValue) {
         if (action == null) {
-            return ApplyResult.fail(ErrorCode.UNKNOWN_TYPE, "Thieu hanh dong trong lenh SET", info.copy());
+            return ApplyResult.fail(ErrorCode.UNKNOWN_TYPE, "Thiếu hành động trong lệnh SET", info.copy());
         }
 
         switch (action) {
             case ProtocolConstants.ACTION_ON:
                 info.setOn(true);
                 ensureValidDefaultValue();
-                return ApplyResult.ok("Da bat " + info.getName(), info.copy());
+                return ApplyResult.ok("Đã bật " + info.getName(), info.copy());
 
             case ProtocolConstants.ACTION_OFF:
                 info.setOn(false);
-                return ApplyResult.ok("Da tat " + info.getName(), info.copy());
+                return ApplyResult.ok("Đã tắt " + info.getName(), info.copy());
 
             case ProtocolConstants.ACTION_SET_VALUE:
                 return applySetValue(value, hasValue);
 
             default:
                 return ApplyResult.fail(ErrorCode.UNKNOWN_TYPE,
-                        "Hanh dong khong duoc ho tro: " + action, info.copy());
+                        "Hành động không được hỗ trợ: " + action, info.copy());
         }
     }
 
@@ -104,33 +104,33 @@ public class SimulatedDevice {
         String type = info.getType();
         if (ProtocolConstants.DEVICE_LIGHT.equals(type)) {
             return ApplyResult.fail(ErrorCode.INVALID_VALUE,
-                    "Den khong ho tro dat gia tri", info.copy());
+                    "Đèn không hỗ trợ đặt giá trị", info.copy());
         }
         if (!hasValue) {
             return ApplyResult.fail(ErrorCode.INVALID_VALUE,
-                    "Thieu gia tri can thiet lap", info.copy());
+                    "Thiếu giá trị cần thiết lập", info.copy());
         }
         if (ProtocolConstants.DEVICE_AC.equals(type)) {
             if (value < Config.AC_MIN_TEMP || value > Config.AC_MAX_TEMP) {
                 return ApplyResult.fail(ErrorCode.INVALID_VALUE,
-                        "Nhiet do dieu hoa phai tu " + Config.AC_MIN_TEMP + " den " + Config.AC_MAX_TEMP + " do C",
+                        "Nhiệt độ điều hòa phải từ " + Config.AC_MIN_TEMP + " đến " + Config.AC_MAX_TEMP + " độ C",
                         info.copy());
             }
             info.setOn(true);
             info.setValue(value);
-            return ApplyResult.ok("Da dat " + info.getName() + " o " + value + " do C", info.copy());
+            return ApplyResult.ok("Đã đặt " + info.getName() + " ở " + value + " độ C", info.copy());
         }
         if (ProtocolConstants.DEVICE_FAN.equals(type)) {
             if (value < Config.FAN_MIN_SPEED || value > Config.FAN_MAX_SPEED) {
                 return ApplyResult.fail(ErrorCode.INVALID_VALUE,
-                        "Toc do quat phai tu " + Config.FAN_MIN_SPEED + " den " + Config.FAN_MAX_SPEED,
+                        "Tốc độ quạt phải từ " + Config.FAN_MIN_SPEED + " đến " + Config.FAN_MAX_SPEED,
                         info.copy());
             }
             info.setOn(true);
             info.setValue(value);
-            return ApplyResult.ok("Da dat " + info.getName() + " o toc do " + value, info.copy());
+            return ApplyResult.ok("Đã đặt " + info.getName() + " ở tốc độ " + value, info.copy());
         }
-        return ApplyResult.fail(ErrorCode.INTERNAL_ERROR, "Loai thiet bi khong xac dinh", info.copy());
+        return ApplyResult.fail(ErrorCode.INTERNAL_ERROR, "Loại thiết bị không xác định", info.copy());
     }
 
     private void ensureValidDefaultValue() {

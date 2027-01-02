@@ -14,20 +14,20 @@ import java.util.function.Consumer;
 import server.network.ClientHandler;
 
 /**
- * Cac lenh SET da gui xuong thiet bi va dang cho ACK. Khoa la ma yeu cau Hub tu sinh
- * (khong dung id cua Client vi id co the trung nhau giua cac Client).
- * Qua Config.ACK_TIMEOUT_MS ma khong co phan hoi thi goi timeoutHandler de bao TIMEOUT.
+ * Các lệnh SET đã gửi xuống thiết bị và đang chờ ACK. Khóa là mã yêu cầu Hub tự sinh
+ * (không dùng id của Client vì id có thể trùng nhau giữa các Client).
+ * Quá Config.ACK_TIMEOUT_MS mà không có phản hồi thì gọi timeoutHandler để báo TIMEOUT.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class PendingRequests {
 
-    /** Mot lenh dang cho thiet bi tra loi. */
+    /** Một lệnh đang chờ thiết bị trả lời. */
     public static final class Pending {
-        public final String hubId;           // id cua ban tin SET gui xuong thiet bi
-        public final Message clientRequest;  // CMD goc cua Client (de tra loi dung id)
+        public final String hubId;           // id của bản tin SET gửi xuống thiết bị
+        public final Message clientRequest;  // CMD gốc của Client (để trả lời đúng id)
         public final ClientHandler client;
         public final String deviceId;
         public final String action;
@@ -54,12 +54,12 @@ public class PendingRequests {
     });
     private volatile Consumer<Pending> timeoutHandler;
 
-    /** Ham duoc goi khi mot lenh het han cho ACK (chay tren luong timer). */
+    /** Hàm được gọi khi một lệnh hết hạn chờ ACK (chạy trên luồng timer). */
     public void setTimeoutHandler(Consumer<Pending> handler) {
         this.timeoutHandler = handler;
     }
 
-    /** Them lenh vao danh sach cho va dat hen gio timeout. */
+    /** Thêm lệnh vào danh sách chờ và đặt hẹn giờ timeout. */
     public void add(final Pending p) {
         map.put(p.hubId, p);
         p.timer = scheduler.schedule(new Runnable() {
@@ -71,7 +71,7 @@ public class PendingRequests {
                     try {
                         h.accept(expired);
                     } catch (RuntimeException ex) {
-                        // giu cho luong timer song
+                        // giữ cho luồng timer sống
                     }
                 }
             }
@@ -79,8 +79,8 @@ public class PendingRequests {
     }
 
     /**
-     * Lay lenh ra khoi danh sach khi nhan duoc ACK/ERROR. Chi thanh cong neu dung id
-     * va dung thiet bi dang cho. Tra ve null neu khong co (qua han, id la, hoac sai thiet bi).
+     * Lấy lệnh ra khỏi danh sách khi nhận được ACK/ERROR. Chỉ thành công nếu đúng id
+     * và đúng thiết bị đang chờ. Trả về null nếu không có (quá hạn, id lạ, hoặc sai thiết bị).
      */
     public Pending complete(String hubId, String fromDeviceId) {
         if (hubId == null) {
@@ -91,7 +91,7 @@ public class PendingRequests {
             return null;
         }
         if (!map.remove(hubId, p)) {
-            return null; // luong khac (timeout) vua lay mat
+            return null; // luồng khác (timeout) vừa lấy mất
         }
         if (p.timer != null) {
             p.timer.cancel(false);
@@ -99,7 +99,7 @@ public class PendingRequests {
         return p;
     }
 
-    /** Lay het cac lenh dang cho cua mot thiet bi (khi thiet bi mat ket noi). */
+    /** Lấy hết các lệnh đang chờ của một thiết bị (khi thiết bị mất kết nối). */
     public List<Pending> removeByDevice(String deviceId) {
         List<Pending> result = new ArrayList<>();
         for (Pending p : map.values()) {
@@ -117,7 +117,7 @@ public class PendingRequests {
         return map.size();
     }
 
-    /** Huy het (khi dung Hub). */
+    /** Hủy hết (khi dừng Hub). */
     public void clear() {
         for (Pending p : map.values()) {
             if (p.timer != null) {

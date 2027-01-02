@@ -17,18 +17,18 @@ import java.net.SocketTimeoutException;
 import server.logic.MessageRouter;
 
 /**
- * Xu ly mot ket noi TCP toi Hub: doc tung dong JSON, gui ban tin, va bat tay.
- * Luc moi ket noi chua biet la Client hay Thiet bi, nen ban tin dau phai la LOGIN (Client)
- * hoac REGISTER (Thiet bi). Bat tay thanh cong thi ket noi duoc giao cho ClientHandler
- * hoac DeviceHandler (Session) xu ly cac ban tin tiep theo.
+ * Xử lý một kết nối TCP tới Hub: đọc từng dòng JSON, gửi bản tin, và bắt tay.
+ * Lúc mới kết nối chưa biết là Client hay Thiết bị, nên bản tin đầu phải là LOGIN (Client)
+ * hoặc REGISTER (Thiết bị). Bắt tay thành công thì kết nối được giao cho ClientHandler
+ * hoặc DeviceHandler (Session) xử lý các bản tin tiếp theo.
  *
- * @author Ho ten: Khuong Hong Anh
+ * @author Họ tên: Khương Hồng Anh
  *         MSSV: 2380600044
- *         Lop: 23DTHE5
+ *         Lớp: 23DTHE5
  */
 public class ConnectionHandler implements Runnable {
 
-    /** Phan xu ly sau khi bat tay: ClientHandler hoac DeviceHandler. */
+    /** Phần xử lý sau khi bắt tay: ClientHandler hoặc DeviceHandler. */
     public interface Session {
         void onMessage(Message m);
         void onDisconnect();
@@ -57,7 +57,7 @@ public class ConnectionHandler implements Runnable {
         this.in = new BufferedReader(new InputStreamReader(socket.getInputStream(), Config.CHARSET));
         this.out = new PrintWriter(new BufferedWriter(
                 new OutputStreamWriter(socket.getOutputStream(), Config.CHARSET)), true);
-        // Chua bat tay xong ma im lang qua lau thi ngat de khong giu ket noi vo ich
+        // Chưa bắt tay xong mà im lặng quá lâu thì ngắt để không giữ kết nối vô ích
         this.socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
         router.trackConnection(this);
     }
@@ -66,7 +66,7 @@ public class ConnectionHandler implements Runnable {
         return remote;
     }
 
-    /** Thoi diem (ms) nhan duoc du lieu gan nhat tu ben kia. */
+    /** Thời điểm (ms) nhận được dữ liệu gần nhất từ bên kia. */
     public long getLastSeen() {
         return lastSeen;
     }
@@ -75,11 +75,11 @@ public class ConnectionHandler implements Runnable {
         return closed;
     }
 
-    // ================= Vong doc =================
+    // ================= Vòng đọc =================
 
     @Override
     public void run() {
-        router.log("Ket noi moi tu " + remote);
+        router.log("Kết nối mới từ " + remote);
         try {
             String line;
             while (!closed && (line = in.readLine()) != null) {
@@ -87,10 +87,10 @@ public class ConnectionHandler implements Runnable {
                 process(line);
             }
         } catch (SocketTimeoutException ex) {
-            router.log("Het thoi gian cho bat tay tu " + remote + ", ngat ket noi");
+            router.log("Hết thời gian chờ bắt tay từ " + remote + ", ngắt kết nối");
         } catch (IOException ex) {
             if (!closed) {
-                router.log("Mat ket noi voi " + remote + ": " + ex.getMessage());
+                router.log("Mất kết nối với " + remote + ": " + ex.getMessage());
             }
         } finally {
             close();
@@ -99,11 +99,11 @@ public class ConnectionHandler implements Runnable {
                 try {
                     s.onDisconnect();
                 } catch (RuntimeException ex) {
-                    router.log("Loi khi don dep ket noi " + remote + ": " + ex);
+                    router.log("Lỗi khi dọn dẹp kết nối " + remote + ": " + ex);
                 }
             }
             router.untrackConnection(this);
-            router.log("Dong ket noi " + remote);
+            router.log("Đóng kết nối " + remote);
         }
     }
 
@@ -121,14 +121,14 @@ public class ConnectionHandler implements Runnable {
                 handshake(m);
             }
         } catch (RuntimeException ex) {
-            router.log("Loi xu ly ban tin " + m.getType() + " tu " + remote + ": " + ex);
+            router.log("Lỗi xử lý bản tin " + m.getType() + " từ " + remote + ": " + ex);
             send(Message.error(m, HUB, ErrorCode.INTERNAL_ERROR, null));
         }
     }
 
-    // ================= Gui / dong =================
+    // ================= Gửi / đóng =================
 
-    /** Gui 1 ban tin (1 dong JSON). Tra ve false neu ket noi da dong hoac ghi loi. */
+    /** Gửi 1 bản tin (1 dòng JSON). Trả về false nếu kết nối đã đóng hoặc ghi lỗi. */
     public boolean send(Message m) {
         synchronized (writeLock) {
             if (closed) {
@@ -143,7 +143,7 @@ public class ConnectionHandler implements Runnable {
         }
     }
 
-    /** Dong ket noi (goi nhieu lan van an toan). Vong doc se tu ket thuc va don dep. */
+    /** Đóng kết nối (gọi nhiều lần vẫn an toàn). Vòng đọc sẽ tự kết thúc và dọn dẹp. */
     public void close() {
         if (closed) {
             return;
@@ -152,11 +152,11 @@ public class ConnectionHandler implements Runnable {
         try {
             socket.close();
         } catch (IOException ex) {
-            // da dong
+            // đã đóng
         }
     }
 
-    // ================= Bat tay =================
+    // ================= Bắt tay =================
 
     private void handshake(Message m) {
         String type = m.getType();
@@ -176,8 +176,8 @@ public class ConnectionHandler implements Runnable {
         String pass = m.getString(ProtocolConstants.KEY_PASSWORD);
         if (!router.getAuth().checkLogin(user, pass)) {
             loginAttempts++;
-            router.log("Dang nhap that bai (" + loginAttempts + "/" + MAX_LOGIN_ATTEMPTS
-                    + ") tu " + remote + ", user=" + user);
+            router.log("Đăng nhập thất bại (" + loginAttempts + "/" + MAX_LOGIN_ATTEMPTS
+                    + ") từ " + remote + ", user=" + user);
             send(Message.error(m, HUB, ErrorCode.AUTH_FAILED, null));
             if (loginAttempts >= MAX_LOGIN_ATTEMPTS) {
                 close();
@@ -193,11 +193,12 @@ public class ConnectionHandler implements Runnable {
         ClientHandler client = new ClientHandler(this, router, user);
         session = client;
         router.addClient(client);
-        router.log("Client dang nhap: " + user + " (" + remote + ")");
+        router.log("Client đăng nhập: " + user + " (" + remote + ")");
 
         Message ack = Message.ack(m, HUB);
         ack.put(ProtocolConstants.KEY_ROLE, ProtocolConstants.ROLE_CLIENT);
-        ack.put(ProtocolConstants.KEY_MESSAGE, "Dang nhap thanh cong");
+        ack.put(ProtocolConstants.KEY_MESSAGE,
+                "Đăng nhập thành công (quyền: " + router.getAuth().getRole(user) + ")");
         send(ack);
         router.sendStateSync(client);
     }
@@ -209,30 +210,30 @@ public class ConnectionHandler implements Runnable {
         } else if (ProtocolConstants.ROLE_DEVICE.equals(role)) {
             registerDevice(m);
         } else {
-            send(Message.error(m, HUB, ErrorCode.UNKNOWN_TYPE, "Thieu hoac sai vai tro (role) khi REGISTER"));
+            send(Message.error(m, HUB, ErrorCode.UNKNOWN_TYPE, "Thiếu hoặc sai vai trò (role) khi REGISTER"));
         }
     }
 
-    /** REGISTER role=CLIENT: tao tai khoan moi, sau do Client phai LOGIN tren cung ket noi. */
+    /** REGISTER role=CLIENT: tạo tài khoản mới, sau đó Client phải LOGIN trên cùng kết nối. */
     private void registerClientAccount(Message m) {
         String user = m.getString(ProtocolConstants.KEY_USER);
         String pass = m.getString(ProtocolConstants.KEY_PASSWORD);
         if (router.getAuth().registerUser(user, pass)) {
-            router.log("Tai khoan moi: " + user);
+            router.log("Tài khoản mới: " + user);
             Message ack = Message.ack(m, HUB);
-            ack.put(ProtocolConstants.KEY_MESSAGE, "Dang ky thanh cong, hay dang nhap");
+            ack.put(ProtocolConstants.KEY_MESSAGE, "Đăng ký thành công, hãy đăng nhập");
             send(ack);
         } else {
             send(Message.error(m, HUB, ErrorCode.AUTH_FAILED,
-                    "Ten dang nhap da ton tai, co khoang trang hoac mat khau duoi 4 ky tu"));
+                    "Tên đăng nhập đã tồn tại, có khoảng trắng hoặc mật khẩu dưới 4 ký tự"));
         }
     }
 
-    /** REGISTER role=DEVICE: kiem tra ma bi mat va thong tin thiet bi, roi cho online. */
+    /** REGISTER role=DEVICE: kiểm tra mã bí mật và thông tin thiết bị, rồi cho online. */
     private void registerDevice(Message m) {
         if (!router.getAuth().checkDeviceSecret(m.getString(ProtocolConstants.KEY_SECRET))) {
-            router.log("Thiet bi sai ma bi mat tu " + remote);
-            send(Message.error(m, HUB, ErrorCode.AUTH_FAILED, "Sai ma bi mat thiet bi"));
+            router.log("Thiết bị sai mã bí mật từ " + remote);
+            send(Message.error(m, HUB, ErrorCode.AUTH_FAILED, "Sai mã bí mật thiết bị"));
             close();
             return;
         }
@@ -259,23 +260,23 @@ public class ConnectionHandler implements Runnable {
 
         Message ack = Message.ack(m, HUB);
         ack.put(ProtocolConstants.KEY_DEVICE_ID, info.getId());
-        ack.put(ProtocolConstants.KEY_MESSAGE, "Dang ky thiet bi thanh cong");
+        ack.put(ProtocolConstants.KEY_MESSAGE, "Đăng ký thiết bị thành công");
         send(ack);
         router.onDeviceRegistered(device);
     }
 
-    /** Tra ve mo ta loi, hoac null neu thong tin thiet bi hop le. */
+    /** Trả về mô tả lỗi, hoặc null nếu thông tin thiết bị hợp lệ. */
     private static String validateDevice(DeviceInfo d) {
         if (d == null) {
-            return "Thieu thong tin thiet bi (device)";
+            return "Thiếu thông tin thiết bị (device)";
         }
         String t = d.getType();
         if (!ProtocolConstants.DEVICE_LIGHT.equals(t) && !ProtocolConstants.DEVICE_FAN.equals(t)
                 && !ProtocolConstants.DEVICE_AC.equals(t)) {
-            return "Loai thiet bi khong hop le (light / fan / ac)";
+            return "Loại thiết bị không hợp lệ (light / fan / ac)";
         }
         if (d.getRoom() == null || d.getRoom().trim().isEmpty()) {
-            return "Thieu phong cua thiet bi";
+            return "Thiếu phòng của thiết bị";
         }
         return null;
     }
